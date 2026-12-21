@@ -23,7 +23,8 @@ import { StopExerciseDialog } from '../../exercises/StopExerciseDialog';
  * Active dictionary practice session page. Renders one exercise item at a
  * time, advancing through the item list received via `location.state`. On the
  * last item it calls `finishPractice`, awards XP/streak, and navigates to
- * DictionaryPracticeResultsPage.
+ * DictionaryPracticeResultsPage. The direction is sent as `exerciseType`, so a
+ * correct answer completes that exercise type for the word.
  *
  * Supports four exercise directions via `state.direction`:
  * - `word-to-translate` — show Croatian word, type translation
@@ -82,6 +83,7 @@ export function DictionaryPracticePage() {
           const result = await finishPractice.mutateAsync({
             sessionId: sessionId!,
             answers: updatedAnswers,
+            exerciseType: state.direction,
           });
           dispatch(fetchMe());
           navigate(`/dictionary/practice/results/${sessionId}`, {
@@ -111,6 +113,7 @@ export function DictionaryPracticePage() {
         const result = await finishPractice.mutateAsync({
           sessionId: sessionId!,
           answers: bulkAnswers,
+          exerciseType: state.direction,
         });
         dispatch(fetchMe());
         navigate(`/dictionary/practice/results/${sessionId}`, {

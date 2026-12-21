@@ -305,7 +305,7 @@ POST   /dictionary/review/sessions/:id/finish  # apply ratings, reschedule cards
 - **`translationLanguage`** is derived server-side from `user.nativeLanguage`, not sent by client — prevents shared pool corruption
 - **Shared translation pool**: `groupBy` query on `UserDictionaryWord` where `wordHr` matches and `translationLanguage` = user's language, ordered by popularity (count desc), top 5 suggestions
 - **Practice sessions** use separate models from `ExerciseSession` (not tied to ExerciseTopic/ExerciseType)
-- **Progress %** = `correctAttempts / totalAttempts * 100`, computed on the fly (not stored)
+- **Progress %** = average of the 4 per-exercise-type percents; one correct answer in practice sets that type to 100, an incorrect one changes nothing. A word is learned when all 4 are at 100
 - **Collection deletion** sets words' `collectionId` to null — words are preserved, not deleted
 - **FSRS revision** (`DictionaryReviewService`, using `ts-fsrs`): a word is seeded into the review pool the moment it becomes fully learned (all 4 drill percents at 100). Scheduler uses `generatorParameters({ request_retention: 0.9, enable_short_term: false })` — day-granularity only, no minute-level learning steps. `startSession` previews all 4 rating outcomes per due card via `scheduler.repeat()`; `finishSession` applies the chosen rating via `scheduler.next()` and persists the updated card. `Hard`/`Good`/`Easy` count as correct for XP/streak purposes, `Again` counts as incorrect. With `enable_short_term: false`, `FsrsCardState.LEARNING`/`RELEARNING` are never actually reached — every rating keeps the card in `REVIEW` (or `NEW` before its first review); a lapse only increments `lapses` and shortens the next interval (verified against the real scheduler).
 

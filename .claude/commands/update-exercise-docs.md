@@ -8,7 +8,7 @@ Review recent changes to exercise components and update the documentation if nee
 
 3. Determine what needs updating:
    - **Component callback contracts** — did any `onAnswer` / `onComplete` signature or firing condition change?
-   - **Learn Words flow** — did the step order, progress rules (+25/−25), or API shape change?
+   - **Learn Words flow** — did the step order, progress rules (one correct answer = 100% for that type), or API shape change?
    - **AuthGuard gotcha** — did anything change about how `fetchMe` interacts with auth loading?
    - **New exercise types** — was a new component added?
 

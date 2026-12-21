@@ -8,10 +8,7 @@ import { StartPracticeDto } from './dto/start-practice.dto';
 import { FinishPracticeDto } from './dto/finish-practice.dto';
 
 type ProgressColumn =
-  | 'wordToTranslatePercent'
-  | 'translateToWordPercent'
-  | 'letterPickPercent'
-  | 'matchingPercent';
+  'wordToTranslatePercent' | 'translateToWordPercent' | 'letterPickPercent' | 'matchingPercent';
 
 function getProgressColumn(exerciseType: string): ProgressColumn {
   const map: Record<string, ProgressColumn> = {
@@ -150,8 +147,15 @@ export class DictionaryPracticeService {
         return avgA - avgB;
       });
     } else {
-      // Default: least-known first (legacy ratio sort)
+      // Default: words that still need this exercise type first, then least-known first
+      const column = dto.exerciseType ? getProgressColumn(dto.exerciseType) : null;
+      const isTypeDone = (word: (typeof words)[number]) =>
+        column && word.progress?.[column] === 100 ? 1 : 0;
+
       sorted.sort((a, b) => {
+        const doneDiff = isTypeDone(a) - isTypeDone(b);
+        if (doneDiff !== 0) return doneDiff;
+
         const ratioA =
           a.progress && a.progress.totalAttempts > 0
             ? a.progress.correctAttempts / a.progress.totalAttempts
@@ -206,53 +210,33 @@ export class DictionaryPracticeService {
       })),
     });
 
-    if (exerciseType) {
-      // Learn Words flow: update per-exercise-type progress (+25 correct, -25 incorrect, clamped 0–100)
-      const column = getProgressColumn(exerciseType);
+    // One correct answer completes the exercise type for the word; an incorrect answer
+    // leaves its progress unchanged. Speed Quiz sends no exerciseType, so it only counts attempts.
+    const column = exerciseType ? getProgressColumn(exerciseType) : null;
 
-      for (const answer of answers) {
-        const existing = await this.prisma.dictionaryWordProgress.findUnique({
-          where: { wordId: answer.wordId },
-          select: { [column]: true },
-        });
+    for (const answer of answers) {
+      const progress = {
+        ...(column && answer.isCorrect ? { [column]: 100 } : {}),
+        lastPracticedAt: new Date(),
+      };
 
-        const currentValue = (existing?.[column] as unknown as number) ?? 0;
-        // const delta = answer.isCorrect ? 25 : -25;
-        const delta = answer.isCorrect ? 50 : 0;
-        const newValue = Math.min(100, Math.max(0, currentValue + delta));
+      await this.prisma.dictionaryWordProgress.upsert({
+        where: { wordId: answer.wordId },
+        create: {
+          userId,
+          wordId: answer.wordId,
+          totalAttempts: 1,
+          correctAttempts: answer.isCorrect ? 1 : 0,
+          ...progress,
+        },
+        update: {
+          totalAttempts: { increment: 1 },
+          ...(answer.isCorrect ? { correctAttempts: { increment: 1 } } : {}),
+          ...progress,
+        },
+      });
 
-        await this.prisma.dictionaryWordProgress.upsert({
-          where: { wordId: answer.wordId },
-          create: {
-            userId,
-            wordId: answer.wordId,
-            [column]: newValue,
-            lastPracticedAt: new Date(),
-          },
-          update: { [column]: newValue, lastPracticedAt: new Date() },
-        });
-
-        await this.reviewService.seedIfLearned(userId, answer.wordId);
-      }
-    } else {
-      // Legacy flow: update totalAttempts / correctAttempts
-      for (const answer of answers) {
-        await this.prisma.dictionaryWordProgress.upsert({
-          where: { wordId: answer.wordId },
-          create: {
-            userId,
-            wordId: answer.wordId,
-            totalAttempts: 1,
-            correctAttempts: answer.isCorrect ? 1 : 0,
-            lastPracticedAt: new Date(),
-          },
-          update: {
-            totalAttempts: { increment: 1 },
-            ...(answer.isCorrect ? { correctAttempts: { increment: 1 } } : {}),
-            lastPracticedAt: new Date(),
-          },
-        });
-      }
+      if (column) await this.reviewService.seedIfLearned(userId, answer.wordId);
     }
 
     // Speed Quiz: apply final progress targets (only words that failed twice send progressTarget: 0)

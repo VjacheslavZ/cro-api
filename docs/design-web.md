@@ -1406,7 +1406,7 @@ Appears when user tries to start a grammar exercise but has completed all items 
 ### Progress Percentage (Dictionary words only)
 
 - Per-word metric: average of 4 independent per-exercise-type values (`wordToTranslate`, `translateToWord`, `letterPick`, `matching`), each ranging 0–100%
-- Correct answer in Learn Words: `+25%` (clamped to 100); word is **Learned** when all 4 reach 100%
+- One correct answer in Learn Words or a standalone practice mode sets that type to 100%; an incorrect answer changes nothing; word is **Learned** when all 4 reach 100%
 - Shown in the word list as a percentage or a green "Learned" chip
 - Can be manually set to 100% ("Mark as Learned" button) or reset to 0% ("Reset Progress" button) per word
 
