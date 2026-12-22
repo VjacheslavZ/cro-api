@@ -143,7 +143,10 @@ export function VocabularyPage() {
   const handleStart = async (direction: ExerciseDirection) => {
     setPendingDirection(direction);
     try {
-      const result = await startPractice.mutateAsync({ count: SESSION_WORD_COUNT });
+      const result = await startPractice.mutateAsync({
+        count: SESSION_WORD_COUNT,
+        exerciseType: direction,
+      });
       navigate(`/dictionary/practice/${result.sessionId}`, {
         state: {
           items: result.items,
