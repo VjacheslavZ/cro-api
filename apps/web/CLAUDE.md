@@ -57,7 +57,7 @@ Historical MUI → shadcn mapping table (useful when porting admin patterns): `d
   checkbox | word          | collection name (or empty) | progress % | delete icon
              translation
   ```
-- **Progress %** = `correctAttempts / totalAttempts * 100` from dictionary practice sessions
+- **Progress %** = average of the 4 per-exercise-type percents; one correct answer in practice sets that type to 100, an incorrect one changes nothing
 
 ### Collections Page (`/dictionary/collections`)
 

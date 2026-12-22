@@ -69,8 +69,9 @@ Each word tracks 4 independent progress values (0–100%), one per exercise type
 | `matchingPercent` | Listening Match |
 
 **Rules:**
-- Correct answer: `+25%` (clamped to 100)
-- First mistake in a session: `−25%` (clamped to 0)
+- Correct answer: sets that type to `100%` — one correct answer per type is enough
+- Incorrect answer: leaves that type unchanged
+- Applies to Learn Words and to the four standalone practice modes
 - `progressPercent` in My Dictionary = average of all 4 types
 - `isLearned = true` when all 4 types are at 100%
 
@@ -96,14 +97,14 @@ matchingPercent         Int @default(0)
 }
 ```
 - `wordIds` — pin exact words across all 4 steps
-- `exerciseType` — which per-type progress column to update on finish
+- `exerciseType` — without `wordIds` and `filter`, words that still need this type come first; the column to update is taken from the finish request
 - `filter` — `newest` | `oldest` | `progress`
 
 **`POST /dictionary/practice/sessions/:id/finish`** — extended request:
 ```json
 { "answers": [...], "exerciseType": "letter-pick" }
 ```
-Updates that type's progress column (+25/−25 per answer). Without `exerciseType`, falls back to legacy `totalAttempts`/`correctAttempts` behavior.
+A correct answer sets that type's progress column to 100; an incorrect one leaves it unchanged. `totalAttempts`/`correctAttempts` are updated for every answer; without `exerciseType` (Speed Quiz) only these counters change.
 
 **`GET /dictionary/words`** — new `sort` param (`newest` | `oldest` | `progress`). Response now includes per-type progress fields and `isLearned`.
 

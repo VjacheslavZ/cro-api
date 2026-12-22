@@ -195,6 +195,36 @@ describe('DictionaryPracticeService', () => {
       assert.equal(result.items[1].wordHr, 'new');
     });
 
+    it('should put words that still need the requested exercise type first', async () => {
+      const progress = { totalAttempts: 2, correctAttempts: 1, letterPickPercent: 0 };
+      const words = [
+        {
+          id: 'done',
+          wordHr: 'done',
+          translation: 't',
+          progress: { ...progress, wordToTranslatePercent: 100 },
+        },
+        {
+          id: 'pending',
+          wordHr: 'pending',
+          translation: 't',
+          progress: { ...progress, correctAttempts: 2, wordToTranslatePercent: 0 },
+        },
+      ];
+      prisma.userDictionaryWord.findMany.mock.mockImplementation(async () => words);
+      prisma.dictionaryPracticeSession.create.mock.mockImplementation(async () => ({
+        id: 'session1',
+      }));
+
+      const dto = { exerciseType: 'word-to-translate' } as StartPracticeDto;
+      const result = await service.startSession('user1', dto);
+
+      assert.deepEqual(
+        result.items.map((i) => i.wordId),
+        ['pending', 'done'],
+      );
+    });
+
     it('should sort by average progress ascending when filter=progress', async () => {
       const words = [
         {
@@ -291,15 +321,12 @@ describe('DictionaryPracticeService', () => {
       });
     });
 
-    it('should update per-exercise-type progress and seed FSRS review when exerciseType is given', async () => {
+    it('should complete the exercise type after one correct answer, keep progress on a wrong one, and seed FSRS review when exerciseType is given', async () => {
       prisma.dictionaryPracticeSession.findUnique.mock.mockImplementation(async () => ({
         id: 'session1',
         userId: 'user1',
         status: 'IN_PROGRESS',
         totalQuestions: 2,
-      }));
-      prisma.dictionaryWordProgress.findUnique.mock.mockImplementation(async () => ({
-        wordToTranslatePercent: 50,
       }));
       gamificationService.awardXpAndUpdateStreak.mock.mockImplementation(async () => ({
         xpEarned: 10,
@@ -321,43 +348,19 @@ describe('DictionaryPracticeService', () => {
       assert.equal(result.correctAnswers, 1);
       assert.equal(prisma.dictionaryWordProgress.upsert.mock.callCount(), 2);
       const firstUpsertArgs = prisma.dictionaryWordProgress.upsert.mock.calls[0].arguments[0];
+      assert.equal(firstUpsertArgs.create.wordToTranslatePercent, 100);
       assert.equal(firstUpsertArgs.update.wordToTranslatePercent, 100);
+      assert.equal('translateToWordPercent' in firstUpsertArgs.update, false);
+      assert.deepEqual(firstUpsertArgs.update.totalAttempts, { increment: 1 });
       const secondUpsertArgs = prisma.dictionaryWordProgress.upsert.mock.calls[1].arguments[0];
-      assert.equal(secondUpsertArgs.update.wordToTranslatePercent, 50);
+      assert.equal('wordToTranslatePercent' in secondUpsertArgs.create, false);
+      assert.equal('wordToTranslatePercent' in secondUpsertArgs.update, false);
       assert.equal(reviewService.seedIfLearned.mock.callCount(), 2);
       assert.equal(result.xpEarned, 10);
       assert.equal(result.newXpTotal, 60);
     });
 
-    it('should clamp progress at 100 when already at 100', async () => {
-      prisma.dictionaryPracticeSession.findUnique.mock.mockImplementation(async () => ({
-        id: 'session1',
-        userId: 'user1',
-        status: 'IN_PROGRESS',
-        totalQuestions: 1,
-      }));
-      prisma.dictionaryWordProgress.findUnique.mock.mockImplementation(async () => ({
-        letterPickPercent: 100,
-      }));
-      gamificationService.awardXpAndUpdateStreak.mock.mockImplementation(async () => ({
-        xpEarned: 5,
-        xpTotal: 5,
-        currentStreak: 1,
-        longestStreak: 1,
-      }));
-
-      const dto = {
-        answers: [{ wordId: 'word1', givenAnswer: 'a', isCorrect: true }],
-        exerciseType: 'letter-pick',
-      } as FinishPracticeDto;
-
-      await service.finishSession('user1', 'session1', dto);
-
-      const upsertArgs = prisma.dictionaryWordProgress.upsert.mock.calls[0].arguments[0];
-      assert.equal(upsertArgs.update.letterPickPercent, 100);
-    });
-
-    it('should update legacy totalAttempts/correctAttempts when no exerciseType is given', async () => {
+    it('should only update totalAttempts/correctAttempts when no exerciseType is given', async () => {
       prisma.dictionaryPracticeSession.findUnique.mock.mockImplementation(async () => ({
         id: 'session1',
         userId: 'user1',
