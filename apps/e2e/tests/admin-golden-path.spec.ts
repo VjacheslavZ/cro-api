@@ -10,7 +10,7 @@ import { WEB_URL, loginAsAdmin, registerStudentAndSelectLanguage } from './helpe
  *
  * Covers Type the Answer, Flashcards, and Fill in the Blank — NOT Build a Sentence. Adding
  * a Build a Sentence item goes through `AddBuildSentenceItem`, which calls a live
- * LLM/Ollama-backed distractor-generation + translation service (`OLLAMA_MODEL` in
+ * OpenAI-backed distractor-generation + translation service (`OPENAI_API_KEY` in
  * apps/api/.env) — a fourth infrastructure dependency beyond Docker Compose's
  * Postgres/Redis that this suite doesn't set up. Same reasoning as the phase 6 unit-test
  * exclusion of `exercise/BuildSentence/`.

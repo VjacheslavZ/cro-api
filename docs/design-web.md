@@ -850,7 +850,7 @@ Triggered by "Add Word" button or Enter in search with no match. When pre-filled
 |---------|---------|
 | Croatian word field | Text input; triggers community suggestions immediately (≥ 2 chars) |
 | Community suggestion chips | Clickable — tap to populate translation field; show how many users use each translation |
-| AI suggestion chip | Appears 2 seconds after the user stops typing (debounced); labelled `translation (AI)`; calls `GET /dictionary/ai-translation` on the backend which uses Ollama (`translategemma:12b`); absent if Ollama is unavailable or the word is invalid |
+| AI suggestion chip | Appears 2 seconds after the user stops typing (debounced); labelled `translation (AI)`; calls `GET /dictionary/ai-translation`, which uses OpenAI Structured Outputs (default model in `DEFAULT_OPENAI_MODEL`, overridable with `OPENAI_MODEL`); absent if `OPENAI_API_KEY` is not set, the call fails, or the word is invalid |
 | Translation field | Free text; can be filled from any suggestion chip or typed manually |
 | Collection dropdown | Optional; defaults to "None" |
 | Add Word button | Submits; disabled while loading |
