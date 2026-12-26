@@ -1,8 +1,12 @@
-import { describe, it, beforeEach, mock } from 'node:test';
+import { describe, it, beforeEach, afterEach, mock } from 'node:test';
 import * as assert from 'node:assert/strict';
 
+import { Logger } from '@nestjs/common';
+import OpenAI from 'openai';
 import { NativeLanguage } from '@cro/shared';
 
+import { LlmService } from '../../llm/llm.service';
+import { AI_TRANSLATION_ADMIN_FORMAT, AI_TRANSLATION_FORMAT } from './ai-translation.formats';
 import { DictionaryService } from './dictionary.service';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -37,15 +41,55 @@ function createMockPrisma() {
   };
 }
 
-function createMockConfigService() {
-  const values: Record<string, unknown> = {
-    OLLAMA_URL: 'http://localhost:11434',
-    OLLAMA_MODEL: 'llama3',
-  };
+function createMockOpenAi() {
+  return { responses: { create: mock.fn() as MockFn } };
+}
+
+function createLlmService(client: ReturnType<typeof createMockOpenAi> | null) {
+  const config = { get: mock.fn(() => 'test-model') };
+  return new LlmService(client as never, config as never);
+}
+
+function message(content: unknown[]) {
+  return { type: 'message', role: 'assistant', status: 'completed', content };
+}
+
+function completed(text: string) {
   return {
-    get: mock.fn((key: string) => values[key]) as MockFn,
+    status: 'completed',
+    output_text: text,
+    output: [message([{ type: 'output_text', text }])],
   };
 }
+
+const apiError = (status: number) =>
+  OpenAI.APIError.generate(status, { message: 'upstream' }, 'upstream', new Headers());
+
+const LLM_FAILURES: [string, () => unknown][] = [
+  ['a network error', () => Promise.reject(new Error('network'))],
+  ['a 401', () => Promise.reject(apiError(401))],
+  ['a 429', () => Promise.reject(apiError(429))],
+  ['a 500', () => Promise.reject(apiError(500))],
+  ['a timeout', () => Promise.reject(new OpenAI.APIConnectionTimeoutError())],
+  [
+    'a refusal',
+    () => ({
+      status: 'completed',
+      output_text: '',
+      output: [message([{ type: 'refusal', refusal: 'no' }])],
+    }),
+  ],
+  ['invalid JSON', () => completed('not json')],
+  [
+    'a token limit stop',
+    () => ({
+      status: 'incomplete',
+      incomplete_details: { reason: 'max_output_tokens' },
+      output_text: '{"transl',
+      output: [message([{ type: 'output_text', text: '{"transl' }])],
+    }),
+  ],
+];
 
 function createMockReviewService() {
   return {
@@ -56,14 +100,22 @@ function createMockReviewService() {
 describe('DictionaryService', () => {
   let service: DictionaryService;
   let prisma: ReturnType<typeof createMockPrisma>;
-  let config: ReturnType<typeof createMockConfigService>;
+  let openAi: ReturnType<typeof createMockOpenAi>;
   let reviewService: ReturnType<typeof createMockReviewService>;
 
   beforeEach(() => {
     prisma = createMockPrisma();
-    config = createMockConfigService();
+    openAi = createMockOpenAi();
     reviewService = createMockReviewService();
-    service = new DictionaryService(prisma as never, config as never, reviewService as never);
+    service = new DictionaryService(
+      prisma as never,
+      createLlmService(openAi),
+      reviewService as never,
+    );
+  });
+
+  afterEach(() => {
+    mock.restoreAll();
   });
 
   describe('getWords', () => {
@@ -791,6 +843,142 @@ describe('DictionaryService', () => {
 
       const findManyArgs = prisma.predefinedDictionaryWord.findMany.mock.calls[0].arguments[0];
       assert.deepEqual(findManyArgs.where.id, { in: ['pw1', 'pw2'] });
+    });
+  });
+
+  describe('getAiTranslation', () => {
+    const empty = { translations: [], sentences: [] };
+
+    it('should request the strict schema and return trimmed, non-empty values', async () => {
+      openAi.responses.create.mock.mockImplementation(async () =>
+        completed(
+          JSON.stringify({
+            translations: [' kuća ', 'house', ''],
+            sentences: [
+              { hr: 'Ovo je kuća.', translation: 'This is a house.' },
+              { hr: ' ', translation: 'x' },
+            ],
+          }),
+        ),
+      );
+
+      const result = await service.getAiTranslation('kuća', NativeLanguage.EN);
+
+      assert.deepEqual(result, {
+        translations: ['kuća', 'house'],
+        sentences: [{ hr: 'Ovo je kuća.', translation: 'This is a house.' }],
+      });
+      assert.equal(openAi.responses.create.mock.callCount(), 1);
+      const args = openAi.responses.create.mock.calls[0].arguments[0];
+      assert.equal(args.model, 'test-model');
+      assert.equal(args.text.format.type, 'json_schema');
+      assert.equal(args.text.format.strict, true);
+      assert.deepEqual(args.text.format.schema, AI_TRANSLATION_FORMAT.schema);
+
+      const schema = args.text.format.schema;
+      assert.deepEqual(schema.required, ['translations', 'sentences']);
+      assert.equal(schema.additionalProperties, false);
+      assert.deepEqual(schema.properties.translations, {
+        type: 'array',
+        items: { type: 'string' },
+      });
+      const sentence = schema.properties.sentences.items;
+      assert.deepEqual(sentence.required, ['hr', 'translation']);
+      assert.equal(sentence.additionalProperties, false);
+      assert.deepEqual(sentence.properties, {
+        hr: { type: 'string' },
+        translation: { type: 'string' },
+      });
+      assert.ok(args.input[0].content.includes('Croatian word: kuća'));
+    });
+
+    it('should return empty values without a client', async () => {
+      service = new DictionaryService(
+        prisma as never,
+        createLlmService(null),
+        reviewService as never,
+      );
+
+      assert.deepEqual(await service.getAiTranslation('kuća', NativeLanguage.EN), empty);
+    });
+
+    for (const [label, outcome] of LLM_FAILURES) {
+      it(`should return empty values on ${label}`, async () => {
+        mock.method(Logger.prototype, 'warn', () => undefined);
+        openAi.responses.create.mock.mockImplementation(outcome);
+
+        assert.deepEqual(await service.getAiTranslation('kuća', NativeLanguage.EN), empty);
+      });
+    }
+
+    it('should not log the API key when the request fails', async () => {
+      const warn = mock.method(Logger.prototype, 'warn', () => undefined);
+      openAi.responses.create.mock.mockImplementation(() =>
+        Promise.reject(
+          Object.assign(new Error('Incorrect API key provided: sk-test-SECRET123'), {
+            headers: { authorization: 'Bearer sk-test-SECRET123' },
+          }),
+        ),
+      );
+
+      assert.deepEqual(await service.getAiTranslation('kuća', NativeLanguage.EN), empty);
+
+      assert.equal(warn.mock.callCount(), 1);
+      const logged = JSON.stringify(warn.mock.calls.map((call) => call.arguments));
+      assert.ok(!logged.includes('sk-test-SECRET123'));
+      assert.ok(!logged.includes('Bearer'));
+    });
+  });
+
+  describe('getAiTranslationAdmin', () => {
+    const empty = { translationRu: '', translationUk: '', translationEn: '' };
+    const keys = ['translationRu', 'translationUk', 'translationEn'];
+
+    it('should request the strict schema and return trimmed values', async () => {
+      openAi.responses.create.mock.mockImplementation(async () =>
+        completed(
+          JSON.stringify({
+            translationRu: ' дом ',
+            translationUk: 'будинок',
+            translationEn: 'house',
+          }),
+        ),
+      );
+
+      const result = await service.getAiTranslationAdmin('kuća');
+
+      assert.deepEqual(result, {
+        translationRu: 'дом',
+        translationUk: 'будинок',
+        translationEn: 'house',
+      });
+      assert.equal(openAi.responses.create.mock.callCount(), 1);
+      const args = openAi.responses.create.mock.calls[0].arguments[0];
+      assert.equal(args.model, 'test-model');
+      assert.equal(args.text.format.strict, true);
+      assert.deepEqual(args.text.format.schema, AI_TRANSLATION_ADMIN_FORMAT.schema);
+      const schema = args.text.format.schema;
+      assert.deepEqual(Object.keys(schema.properties), keys);
+      assert.deepEqual(schema.required, keys);
+      assert.equal(schema.additionalProperties, false);
+      for (const key of keys) assert.deepEqual(schema.properties[key], { type: 'string' });
+    });
+
+    it('should return empty strings without a client', async () => {
+      service = new DictionaryService(
+        prisma as never,
+        createLlmService(null),
+        reviewService as never,
+      );
+
+      assert.deepEqual(await service.getAiTranslationAdmin('kuća'), empty);
+    });
+
+    it('should return empty strings when the client throws', async () => {
+      mock.method(Logger.prototype, 'warn', () => undefined);
+      openAi.responses.create.mock.mockImplementation(() => Promise.reject(apiError(500)));
+
+      assert.deepEqual(await service.getAiTranslationAdmin('kuća'), empty);
     });
   });
 });

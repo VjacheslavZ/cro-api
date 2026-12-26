@@ -1,14 +1,14 @@
-import { IsObject, IsOptional, IsString } from 'class-validator';
+import { ApiProperty } from '@nestjs/swagger';
+import { IsIn, IsString } from 'class-validator';
+
+import { LLM_PROXY_SCHEMA_NAMES, LlmProxySchemaName } from '../llm-proxy.formats';
 
 export class LlmGenerateDto {
+  @ApiProperty()
   @IsString()
   prompt: string;
 
-  @IsString()
-  @IsOptional()
-  model?: string;
-
-  @IsObject()
-  @IsOptional()
-  options?: Record<string, number>;
+  @ApiProperty({ enum: LLM_PROXY_SCHEMA_NAMES })
+  @IsIn(LLM_PROXY_SCHEMA_NAMES)
+  schema: LlmProxySchemaName;
 }

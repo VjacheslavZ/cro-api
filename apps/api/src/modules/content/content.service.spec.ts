@@ -1,9 +1,12 @@
-import { describe, it, beforeEach, mock } from 'node:test';
+import { describe, it, beforeEach, afterEach, mock } from 'node:test';
 import * as assert from 'node:assert/strict';
 
+import { Logger } from '@nestjs/common';
 import { ExerciseType } from '@cro/shared';
 
+import { LlmService } from '../../llm/llm.service';
 import { ContentService } from './content.service';
+import { LLM_PROXY_FORMATS } from './llm-proxy.formats';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type MockFn = ReturnType<typeof mock.fn<any>>;
@@ -69,6 +72,30 @@ function createMockPrisma() {
   };
 }
 
+function createMockOpenAi() {
+  return { responses: { create: mock.fn() as MockFn } };
+}
+
+function createLlmService(client: ReturnType<typeof createMockOpenAi> | null) {
+  const config = { get: mock.fn(() => 'test-model') };
+  return new LlmService(client as never, config as never);
+}
+
+function completed(text: string) {
+  return {
+    status: 'completed',
+    output_text: text,
+    output: [
+      {
+        type: 'message',
+        role: 'assistant',
+        status: 'completed',
+        content: [{ type: 'output_text', text }],
+      },
+    ],
+  };
+}
+
 function createMockCache() {
   return {
     get: mock.fn(async () => null) as MockFn,
@@ -93,11 +120,13 @@ describe('ContentService', () => {
   let service: ContentService;
   let prisma: ReturnType<typeof createMockPrisma>;
   let cache: ReturnType<typeof createMockCache>;
+  let openAi: ReturnType<typeof createMockOpenAi>;
 
   beforeEach(() => {
     prisma = createMockPrisma();
     cache = createMockCache();
-    service = new ContentService(prisma as never, cache as never);
+    openAi = createMockOpenAi();
+    service = new ContentService(prisma as never, cache as never, createLlmService(openAi));
   });
 
   describe('getActiveTopics', () => {
@@ -1097,40 +1126,122 @@ describe('ContentService', () => {
   });
 
   describe('llmGenerate', () => {
-    it('should return distractors from a matching set without calling the LLM', async () => {
-      prisma.distractorSet.findMany.mock.mockImplementation(async () => [
-        { id: 'ds1', name: 'pronouns', words: ['Ja', 'Ti', 'On', 'Ona', 'Mi', 'Vi'] },
-      ]);
+    const PRONOUNS = {
+      id: 'ds1',
+      name: 'pronouns',
+      words: ['Ja', 'Ti', 'On', 'Ona', 'Mi', 'Vi', 'Oni'],
+    };
+    const DISTRACTOR_PROMPT = 'String: "ja"\n\n<rules>';
+
+    afterEach(() => {
+      mock.restoreAll();
+    });
+
+    it('should return distractors from a matching set without calling OpenAI', async () => {
+      prisma.distractorSet.findMany.mock.mockImplementation(async () => [PRONOUNS]);
+
+      const result = await service.llmGenerate({
+        prompt: DISTRACTOR_PROMPT,
+        schema: 'distractor_words',
+      });
+
+      const parsed = JSON.parse(result.response) as { words: string[] };
+      assert.ok(parsed.words.length > 0 && parsed.words.length <= 5);
+      assert.ok(parsed.words.every((w) => PRONOUNS.words.includes(w)));
+      assert.equal(
+        parsed.words.some((w) => w.toLowerCase() === 'ja'),
+        false,
+      );
+      assert.equal(openAi.responses.create.mock.callCount(), 0);
+    });
+
+    it('should use a matching set without an API key', async () => {
+      service = new ContentService(prisma as never, cache as never, createLlmService(null));
+      prisma.distractorSet.findMany.mock.mockImplementation(async () => [PRONOUNS]);
+
+      const result = await service.llmGenerate({
+        prompt: DISTRACTOR_PROMPT,
+        schema: 'distractor_words',
+      });
+
+      const parsed = JSON.parse(result.response) as { words: string[] };
+      assert.ok(parsed.words.length <= 5);
+      assert.equal(
+        parsed.words.some((w) => w.toLowerCase() === 'ja'),
+        false,
+      );
+    });
+
+    it('should call OpenAI with the strict distractor_words schema when no set matches', async () => {
+      prisma.distractorSet.findMany.mock.mockImplementation(async () => []);
+      openAi.responses.create.mock.mockImplementation(async () =>
+        completed('{"words":["Ti","On"]}'),
+      );
+
+      const result = await service.llmGenerate({
+        prompt: DISTRACTOR_PROMPT,
+        schema: 'distractor_words',
+      });
+
+      assert.equal(result.response, JSON.stringify({ words: ['Ti', 'On'] }));
+      assert.equal(openAi.responses.create.mock.callCount(), 1);
+      const args = openAi.responses.create.mock.calls[0].arguments[0];
+      assert.equal(args.text.format.name, 'distractor_words');
+      assert.equal(args.text.format.strict, true);
+      assert.deepEqual(args.text.format.schema, LLM_PROXY_FORMATS.distractor_words.schema);
+      assert.equal(args.input[0].content, DISTRACTOR_PROMPT);
+    });
+
+    it('should not use the distractor shortcut for sentence_translation', async () => {
+      prisma.distractorSet.findMany.mock.mockImplementation(async () => [PRONOUNS]);
+      const answer = {
+        sentence: 'Ja idem.',
+        translationRu: 'a',
+        translationUk: 'b',
+        translationEn: 'c',
+      };
+      openAi.responses.create.mock.mockImplementation(async () =>
+        completed(JSON.stringify(answer)),
+      );
+
+      const result = await service.llmGenerate({
+        prompt: DISTRACTOR_PROMPT,
+        schema: 'sentence_translation',
+      });
+
+      assert.deepEqual(JSON.parse(result.response), answer);
+      assert.equal(openAi.responses.create.mock.callCount(), 1);
+      const args = openAi.responses.create.mock.calls[0].arguments[0];
+      assert.equal(args.text.format.name, 'sentence_translation');
+    });
+
+    it('should throw ServiceUnavailableException without an API key', async () => {
       const fetchMock = mock.method(global, 'fetch', async () => {
         throw new Error('should not be called');
       });
+      service = new ContentService(prisma as never, cache as never, createLlmService(null));
+      prisma.distractorSet.findMany.mock.mockImplementation(async () => []);
 
-      const result = await service.llmGenerate({ prompt: 'String: "Ja"\ngenerate distractors' });
-
-      const parsed = JSON.parse(result.response) as { words: string[] };
-      assert.equal(parsed.words.includes('Ja'), false);
+      await assert.rejects(
+        () => service.llmGenerate({ prompt: 'Translate', schema: 'sentence_translation' }),
+        { name: 'ServiceUnavailableException', message: 'LLM is not configured' },
+      );
       assert.equal(fetchMock.mock.callCount(), 0);
     });
 
-    it('should call the LLM when no set matches and return its response', async () => {
-      prisma.distractorSet.findMany.mock.mockImplementation(async () => []);
-      mock.method(global, 'fetch', async () => ({
-        ok: true,
-        json: async () => ({ response: 'llm-response' }),
-      }));
-
-      const result = await service.llmGenerate({ prompt: 'String: "Nepoznata"\ngenerate' });
-
-      assert.equal(result.response, 'llm-response');
-    });
-
-    it('should throw InternalServerErrorException when the LLM responds with an error status', async () => {
-      prisma.distractorSet.findMany.mock.mockImplementation(async () => []);
-      mock.method(global, 'fetch', async () => ({ ok: false, status: 500 }));
-
-      await assert.rejects(() => service.llmGenerate({ prompt: 'no match here' }), {
-        name: 'InternalServerErrorException',
+    it('should throw BadGatewayException when the OpenAI request fails', async () => {
+      mock.method(Logger.prototype, 'warn', () => undefined);
+      const fetchMock = mock.method(global, 'fetch', async () => {
+        throw new Error('should not be called');
       });
+      prisma.distractorSet.findMany.mock.mockImplementation(async () => []);
+      openAi.responses.create.mock.mockImplementation(() => Promise.reject(new Error('network')));
+
+      await assert.rejects(
+        () => service.llmGenerate({ prompt: 'Translate', schema: 'sentence_translation' }),
+        { name: 'BadGatewayException' },
+      );
+      assert.equal(fetchMock.mock.callCount(), 0);
     });
   });
 });

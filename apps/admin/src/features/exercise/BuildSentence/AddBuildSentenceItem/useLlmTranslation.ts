@@ -78,7 +78,7 @@ export function useLlmTranslation({
     apiClient
       .post<{ response: string }>('/admin/llm/generate', {
         prompt,
-        options: { temperature: 1, top_p: 1, repeat_penalty: 1.2 },
+        schema: 'sentence_translation',
       })
       .then(({ data: raw }) => applyTranslations(JSON.parse(raw.response) as LLMRawResponse))
       .catch(() => {})
