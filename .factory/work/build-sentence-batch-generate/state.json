@@ -1,0 +1,139 @@
+{
+  "version": 1,
+  "slug": "build-sentence-batch-generate",
+  "title": "Admin: batch-generate Build a Sentence items with an LLM (amount, dictionary collections, distractor sets, duplicate check via tools, preview before saving)",
+  "branch": "factory/build-sentence-batch-generate",
+  "createdAt": "2026-12-26T15:37:08.818Z",
+  "updatedAt": "2026-12-26T16:45:22.880Z",
+  "stage": "ship",
+  "stages": {
+    "spec": {
+      "status": "done",
+      "attempts": 1,
+      "feedback": [],
+      "startedAt": "2026-12-26T15:37:08.849Z",
+      "completedAt": "2026-12-26T15:54:32.686Z",
+      "approvedAt": "2026-12-26T15:57:00.020Z",
+      "approvedBy": "user"
+    },
+    "plan": {
+      "status": "done",
+      "attempts": 1,
+      "feedback": [],
+      "startedAt": "2026-12-26T15:59:47.586Z",
+      "completedAt": "2026-12-26T16:07:54.682Z",
+      "approvedAt": "2026-12-26T16:10:38.335Z",
+      "approvedBy": "user"
+    },
+    "build": {
+      "status": "done",
+      "attempts": 1,
+      "feedback": [],
+      "startedAt": "2026-12-26T16:11:47.983Z",
+      "completedAt": "2026-12-26T16:38:23.451Z"
+    },
+    "verify": {
+      "status": "done",
+      "attempts": 1,
+      "feedback": [],
+      "startedAt": "2026-12-26T16:38:23.479Z",
+      "completedAt": "2026-12-26T16:38:45.942Z"
+    },
+    "review": {
+      "status": "done",
+      "attempts": 1,
+      "feedback": [],
+      "startedAt": "2026-12-26T16:38:45.974Z",
+      "completedAt": "2026-12-26T16:45:22.853Z"
+    },
+    "ship": {
+      "status": "in_progress",
+      "attempts": 1,
+      "feedback": [],
+      "startedAt": "2026-12-26T16:45:22.880Z"
+    }
+  },
+  "pr": null,
+  "history": [
+    {
+      "at": "2026-12-26T15:37:08.818Z",
+      "event": "created",
+      "stage": "spec",
+      "note": "Admin: batch-generate Build a Sentence items with an LLM (amount, dictionary collections, distractor sets, duplicate check via tools, preview before saving)"
+    },
+    {
+      "at": "2026-12-26T15:37:08.849Z",
+      "event": "started",
+      "stage": "spec"
+    },
+    {
+      "at": "2026-12-26T15:54:32.686Z",
+      "event": "awaiting_approval",
+      "stage": "spec"
+    },
+    {
+      "at": "2026-12-26T15:57:00.021Z",
+      "event": "approved",
+      "stage": "spec",
+      "note": "user"
+    },
+    {
+      "at": "2026-12-26T15:59:47.587Z",
+      "event": "started",
+      "stage": "plan"
+    },
+    {
+      "at": "2026-12-26T16:07:54.682Z",
+      "event": "awaiting_approval",
+      "stage": "plan"
+    },
+    {
+      "at": "2026-12-26T16:10:38.335Z",
+      "event": "approved",
+      "stage": "plan",
+      "note": "user"
+    },
+    {
+      "at": "2026-12-26T16:11:47.984Z",
+      "event": "started",
+      "stage": "build"
+    },
+    {
+      "at": "2026-12-26T16:11:54.109Z",
+      "event": "base",
+      "stage": "build",
+      "note": "origin/staging"
+    },
+    {
+      "at": "2026-12-26T16:38:23.451Z",
+      "event": "completed",
+      "stage": "build"
+    },
+    {
+      "at": "2026-12-26T16:38:23.479Z",
+      "event": "started",
+      "stage": "verify"
+    },
+    {
+      "at": "2026-12-26T16:38:45.942Z",
+      "event": "completed",
+      "stage": "verify"
+    },
+    {
+      "at": "2026-12-26T16:38:45.974Z",
+      "event": "started",
+      "stage": "review"
+    },
+    {
+      "at": "2026-12-26T16:45:22.854Z",
+      "event": "completed",
+      "stage": "review"
+    },
+    {
+      "at": "2026-12-26T16:45:22.880Z",
+      "event": "started",
+      "stage": "ship"
+    }
+  ],
+  "baseRef": "origin/staging"
+}
