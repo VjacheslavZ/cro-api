@@ -1,5 +1,8 @@
 import { z } from 'zod';
 
+// The cheapest OpenAI model; OPENAI_MODEL overrides it. Keep the id only here.
+export const DEFAULT_OPENAI_MODEL = 'gpt-6-luna';
+
 export const envSchema = z
   .object({
     DATABASE_URL: z.string().url(),
@@ -23,6 +26,16 @@ export const envSchema = z
     NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
     OLLAMA_URL: z.string().url().default('http://localhost:11434'),
     OLLAMA_MODEL: z.string().default('translategemma:12b'),
+    // Optional: without a key the AI features return empty values (dictionary)
+    // or 503 (admin LLM proxy).
+    OPENAI_API_KEY: z
+      .string()
+      .optional()
+      .transform((v) => v?.trim() || undefined),
+    OPENAI_MODEL: z
+      .string()
+      .optional()
+      .transform((v) => v?.trim() || DEFAULT_OPENAI_MODEL),
   })
   .superRefine((env, ctx) => {
     // better-auth reads this variable itself and refuses to start in production without it.

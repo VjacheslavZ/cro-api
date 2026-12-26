@@ -1,7 +1,9 @@
 import { describe, it } from 'node:test';
 import * as assert from 'node:assert/strict';
+import * as fs from 'node:fs';
+import * as path from 'node:path';
 
-import { envSchema } from './env.validation';
+import { DEFAULT_OPENAI_MODEL, envSchema } from './env.validation';
 
 const baseEnv = {
   DATABASE_URL: 'postgresql://cro:secret@localhost:5432/cro',
@@ -34,5 +36,60 @@ describe('envSchema BETTER_AUTH_SECRET', () => {
     const env = { ...baseEnv, BETTER_AUTH_SECRET: 'too-short' };
 
     assert.equal(envSchema.safeParse(env).success, false);
+  });
+});
+
+describe('envSchema OpenAI', () => {
+  it('treats an unset key as absent and defaults the model', () => {
+    const result = envSchema.parse(baseEnv);
+
+    assert.equal(result.OPENAI_API_KEY, undefined);
+    assert.equal(result.OPENAI_MODEL, DEFAULT_OPENAI_MODEL);
+  });
+
+  for (const key of ['', '   ']) {
+    it(`treats the key ${JSON.stringify(key)} as absent`, () => {
+      const result = envSchema.parse({ ...baseEnv, OPENAI_API_KEY: key, OPENAI_MODEL: '' });
+
+      assert.equal(result.OPENAI_API_KEY, undefined);
+      assert.equal(result.OPENAI_MODEL, DEFAULT_OPENAI_MODEL);
+    });
+  }
+
+  it('keeps a configured model', () => {
+    const result = envSchema.parse({ ...baseEnv, OPENAI_MODEL: 'some-model' });
+
+    assert.equal(result.OPENAI_MODEL, 'some-model');
+  });
+
+  it('never echoes the key in a validation error', () => {
+    const result = envSchema.safeParse({
+      ...baseEnv,
+      OPENAI_API_KEY: 'sk-test-SECRET123',
+      JWT_SECRET: 'short',
+    });
+
+    assert.equal(result.success, false);
+    assert.ok(!result.error?.message.includes('sk-test-SECRET123'));
+    assert.ok(!JSON.stringify(result.error?.issues).includes('sk-test-SECRET123'));
+  });
+
+  it('keeps the default model id in exactly one source file', () => {
+    const srcDir = path.resolve(__dirname, '..');
+    const files = (fs.readdirSync(srcDir, { recursive: true }) as string[]).filter((file) =>
+      file.endsWith('.ts'),
+    );
+    const quoted = [
+      `'${DEFAULT_OPENAI_MODEL}'`,
+      `"${DEFAULT_OPENAI_MODEL}"`,
+      `\`${DEFAULT_OPENAI_MODEL}\``,
+    ];
+    const hits = files.flatMap((file) => {
+      const text = fs.readFileSync(path.join(srcDir, file), 'utf8');
+      const count = quoted.reduce((sum, q) => sum + text.split(q).length - 1, 0);
+      return Array.from({ length: count }, () => file.split(path.sep).join('/'));
+    });
+
+    assert.deepEqual(hits, ['config/env.validation.ts']);
   });
 });
