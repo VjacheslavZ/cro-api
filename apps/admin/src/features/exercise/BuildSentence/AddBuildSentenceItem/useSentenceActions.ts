@@ -1,50 +1,46 @@
 /**
  * @module useSentenceActions
- * @description Encapsulates duplicate-check, sentence-blur, and LLM-generate handlers for
- * the Build-a-Sentence form. Owns isCheckingDuplicate state. checkDuplicate is intentionally
- * internal — callers use handleSentenceBlur and handleGenerate.
+ * @description Encapsulates the duplicate-check and sentence-blur handlers for the
+ * Build-a-Sentence form. Owns isCheckingDuplicate state. checkDuplicate is intentionally
+ * internal — callers use handleSentenceBlur.
  * @usedBy AddBuildSentenceItem
  */
 import { useState } from 'react';
 import type {
   UseFormClearErrors,
-  UseFormReset,
   UseFormSetError,
   UseFormSetValue,
   UseFormWatch,
 } from 'react-hook-form';
-import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
+import type { Dispatch, SetStateAction } from 'react';
 
 import { apiClient } from '../../../../api/client.ts';
 import type { BuildSentenceFormData, BuildSentenceItemData } from '../schema.ts';
-import type { GeneratedSentenceData } from '../LLMPromptSection.tsx';
 
 interface Params {
   topicId: string;
   editing: BuildSentenceItemData | null;
   watch: UseFormWatch<BuildSentenceFormData>;
   setValue: UseFormSetValue<BuildSentenceFormData>;
-  reset: UseFormReset<BuildSentenceFormData>;
   setError: UseFormSetError<BuildSentenceFormData>;
   clearErrors: UseFormClearErrors<BuildSentenceFormData>;
   setDistractorInputs: Dispatch<SetStateAction<Record<number, string>>>;
-  clearDistractorInputs: () => void;
-  skipLlmRef: MutableRefObject<boolean>;
-  handleRegenerate: (position: number, wordHr: string) => Promise<void>;
 }
 
+/**
+ * Duplicate check on sentence blur for the manual Build-a-Sentence form.
+ * @param params - Topic, edited item and the react-hook-form helpers it updates
+ * @returns `isCheckingDuplicate` and `handleSentenceBlur`, which re-splits the sentence into
+ *   word slots (keeping distractors by position) and checks the topic for a duplicate
+ */
 export function useSentenceActions({
   topicId,
   editing,
   watch,
   setValue,
-  reset,
   setError,
   clearErrors,
   setDistractorInputs,
-  clearDistractorInputs,
-  skipLlmRef,
-  handleRegenerate,
 }: Params) {
   const [isCheckingDuplicate, setIsCheckingDuplicate] = useState(false);
 
@@ -85,20 +81,5 @@ export function useSentenceActions({
     await checkDuplicate(tokens.join(' '));
   };
 
-  const handleGenerate = (data: GeneratedSentenceData) => {
-    skipLlmRef.current = true;
-    reset({
-      sentenceHr: data.sentenceHr,
-      translationRu: data.translationRu,
-      translationUk: data.translationUk,
-      translationEn: data.translationEn,
-      sortOrder: 0,
-      words: data.words,
-    });
-    clearDistractorInputs();
-    void checkDuplicate(data.sentenceHr);
-    data.words.forEach((w) => void handleRegenerate(w.position, w.wordHr));
-  };
-
-  return { isCheckingDuplicate, handleSentenceBlur, handleGenerate };
+  return { isCheckingDuplicate, handleSentenceBlur };
 }

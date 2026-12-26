@@ -37,4 +37,16 @@ describe('BuildSentenceTab', () => {
     await user.click(screen.getByRole('button', { name: 'Close generator' }));
     expect(screen.queryByLabelText('Prompt')).not.toBeInTheDocument();
   });
+
+  it('has no single-sentence generator in the Add Item form', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<BuildSentenceTab topicId="t1" />);
+
+    await user.click(await screen.findByRole('button', { name: 'Add Item' }));
+
+    expect(screen.getByRole('button', { name: 'Create' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Generate sentence' })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Format prompt/)).not.toBeInTheDocument();
+    expect(screen.queryByPlaceholderText('Promt')).not.toBeInTheDocument();
+  });
 });
