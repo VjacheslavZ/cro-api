@@ -13,6 +13,8 @@ import { AdminContentController } from './admin-content.controller';
 import { ContentCacheService } from './content-cache.service';
 import { ContentService } from './content.service';
 import { LLM_PROXY_FORMATS } from './llm-proxy.formats';
+import { BuildSentenceGenerationService } from './build-sentence-generation.service';
+import { buildSentenceGenerationLimitsProvider } from './build-sentence-generation.limits';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type MockFn = ReturnType<typeof mock.fn<any>>;
@@ -60,6 +62,8 @@ describe('AdminContentController POST /admin/llm/generate', () => {
       providers: [
         ContentService,
         LlmService,
+        BuildSentenceGenerationService,
+        buildSentenceGenerationLimitsProvider,
         // A factory, as in production, where an absent key yields null.
         { provide: OPENAI_CLIENT, useFactory: () => client },
         { provide: ConfigService, useValue: { get: (key: string) => config[key] } },

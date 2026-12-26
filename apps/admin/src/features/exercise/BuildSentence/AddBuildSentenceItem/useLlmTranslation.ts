@@ -1,8 +1,8 @@
 /**
  * @module useLlmTranslation
  * @description Fires POST /admin/llm/generate when debouncedSentence changes (≥2 tokens) to
- * auto-fill translationRu/Uk/En. Skips the call when skipLlmRef is set (used by handleGenerate
- * to prevent double-firing after a full form reset). Form updates run through Effect Events, so
+ * auto-fill translationRu/Uk/En. Skips the call while skipLlmRef is set (a guard for callers
+ * that reset the whole form). Form updates run through Effect Events, so
  * the effect re-runs only when the sentence or the edited item changes, never when a callback's
  * identity changes.
  * @usedBy AddBuildSentenceItem
@@ -12,9 +12,38 @@ import type { UseFormSetValue } from 'react-hook-form';
 
 import { apiClient } from '../../../../api/client.ts';
 import type { BuildSentenceFormData } from '../schema.ts';
-import { FIXED_KEY, DEFAULT_FIXED_PROMPT } from '../LLMPromptSection.tsx';
-import type { LLMRawResponse } from '../LLMPromptSection.tsx';
 import type { BuildSentenceItemData } from '../schema.ts';
+
+// Appended to the sentence in the auto-translation request. The response format itself is
+// enforced by the server's strict sentence_translation schema.
+const TRANSLATION_FORMAT_PROMPT = `
+  Provide correct translations to:
+  - Russian
+  - Ukrainian
+  - English
+
+  FORMAT RULES (STRICT):
+  - Return ONLY valid JSON
+  - NO explanations
+  - NO extra text
+  - ALL fields are required
+
+  OUTPUT FORMAT:
+  {
+    "sentence": "...",
+    "translationRu": "...",
+    "translationUk": "...",
+    "translationEn": "..."
+  }
+`;
+
+/** The sentence_translation answer of POST /admin/llm/generate. */
+interface LLMRawResponse {
+  sentence: string;
+  translationRu: string;
+  translationUk: string;
+  translationEn: string;
+}
 
 interface Params {
   debouncedSentence: string;
@@ -71,8 +100,7 @@ export function useLlmTranslation({
 
     resetWords(tokens);
 
-    const fixedPrompt = localStorage.getItem(FIXED_KEY) ?? DEFAULT_FIXED_PROMPT;
-    const prompt = `For the following Croatian sentence: "${tokens.join(' ')}"\n\n${fixedPrompt}`;
+    const prompt = `For the following Croatian sentence: "${tokens.join(' ')}"\n\n${TRANSLATION_FORMAT_PROMPT}`;
 
     setIsLlmLoading(true);
     apiClient

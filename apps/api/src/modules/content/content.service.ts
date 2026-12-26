@@ -1,17 +1,28 @@
+/**
+ * @module ContentService
+ * @description Topics and per-type exercise item CRUD, the cached public item
+ * reads, Distractor Sets and the admin LLM proxy. Build a Sentence duplicates
+ * use the shared key from `build-sentence-text.ts`.
+ * @usedBy AdminContentController, ContentController, BuildSentenceGenerationService, ProgressService
+ */
 import {
   BadGatewayException,
+  BadRequestException,
   ConflictException,
   Injectable,
   NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { ExerciseType } from '@cro/shared';
+import { Prisma } from '@prisma/client';
 
 import { PrismaService } from '../../prisma/prisma.service';
 import { LlmNotConfiguredError } from '../../llm/llm.errors';
 import { LlmService } from '../../llm/llm.service';
 import { ContentCacheService } from './content-cache.service';
 import { LLM_PROXY_FORMATS } from './llm-proxy.formats';
+import { buildSentenceKey } from './build-sentence-text';
+import { shuffleArray } from './shuffle';
 import { CreateTopicDto } from './dto/create-topic.dto';
 import { UpdateTopicDto } from './dto/update-topic.dto';
 import { CreateTypeTheAnswerItemDto } from './dto/create-type-the-answer-item.dto';
@@ -23,9 +34,16 @@ import { UpdateFillInBlankItemDto } from './dto/update-fill-in-blank-item.dto';
 import { CreateBuildSentenceItemDto } from './dto/create-build-sentence-item.dto';
 import { UpdateBuildSentenceItemDto } from './dto/update-build-sentence-item.dto';
 import { UpdateBuildSentenceWordDto } from './dto/update-build-sentence-word.dto';
+import {
+  BuildSentenceBatchItemDto,
+  CreateBuildSentenceBatchDto,
+} from './dto/create-build-sentence-batch.dto';
 import { LlmGenerateDto } from './dto/llm-generate.dto';
 import { CreateDistractorSetDto } from './dto/create-distractor-set.dto';
 import { UpdateDistractorSetDto } from './dto/update-distractor-set.dto';
+
+/** A Prisma client or transaction client that can read Build a Sentence items. */
+export type BuildSentenceReader = Pick<Prisma.TransactionClient, 'buildSentenceItem'>;
 
 @Injectable()
 export class ContentService {
@@ -251,25 +269,47 @@ export class ContentService {
     });
   }
 
+  /**
+   * Checks whether a Croatian sentence already exists in the topic, using the
+   * shared duplicate key (words, trailing punctuation removed, single spaces,
+   * trimmed, case-insensitive).
+   * @param topicId - The topic to search
+   * @param sentence - The sentence as typed by the admin
+   * @param excludeId - Optional item id to ignore (the item being edited)
+   * @returns `{ exists }`
+   */
   async checkBuildSentenceDuplicate(
     topicId: string,
     sentence: string,
     excludeId?: string,
   ): Promise<{ exists: boolean }> {
-    const items = await this.prisma.buildSentenceItem.findMany({
+    const keys = await this.getBuildSentenceKeys(topicId, this.prisma, excludeId);
+    return { exists: keys.has(buildSentenceKey(sentence)) };
+  }
+
+  /**
+   * Returns the duplicate keys of all Build a Sentence items of a topic, from
+   * one query.
+   * @param topicId - The topic to read
+   * @param client - Optional Prisma client, for example a transaction client
+   * @param excludeId - Optional item id whose key is left out
+   * @returns The set of keys (see `buildSentenceKey`)
+   */
+  async getBuildSentenceKeys(
+    topicId: string,
+    client: BuildSentenceReader = this.prisma,
+    excludeId?: string,
+  ): Promise<Set<string>> {
+    const items = await client.buildSentenceItem.findMany({
       where: { topicId },
-      include: { words: { orderBy: { position: 'asc' } } },
+      select: { id: true, words: { select: { wordHr: true }, orderBy: { position: 'asc' } } },
     });
-    const normalized = sentence.trim().toLowerCase();
+    const keys = new Set<string>();
     for (const item of items) {
       if (excludeId && item.id === excludeId) continue;
-      const itemSentence = item.words
-        .map((w) => w.wordHr)
-        .join(' ')
-        .toLowerCase();
-      if (itemSentence === normalized) return { exists: true };
+      keys.add(buildSentenceKey(item.words.map((w) => w.wordHr)));
     }
-    return { exists: false };
+    return keys;
   }
 
   async createBuildSentenceItem(dto: CreateBuildSentenceItemDto) {
@@ -291,6 +331,71 @@ export class ContentService {
     });
     await this.invalidateItemsCache(topicId, ExerciseType.BUILD_SENTENCE);
     return item;
+  }
+
+  /**
+   * Saves a batch of Build a Sentence items (for example a generated preview)
+   * in one transaction: all items or none. `sortOrder` continues after the
+   * topic's current maximum, in request order.
+   * @param topicId - The topic the items belong to
+   * @param dto - CreateBuildSentenceBatchDto with 1–20 items
+   * @returns The created items with their words ordered by position
+   * @throws NotFoundException for an unknown topic, BadRequestException naming
+   *   the item index for bad positions or distractors, ConflictException with
+   *   `duplicateIndexes` for sentences that already exist or repeat in the batch
+   */
+  async createBuildSentenceItemsBatch(topicId: string, dto: CreateBuildSentenceBatchDto) {
+    await this.getTopicById(topicId);
+    const items = dto.items.map((item, index) => validateBatchItem(item, index));
+
+    const created = await this.prisma.$transaction(async (tx) => {
+      const existing = await this.getBuildSentenceKeys(topicId, tx);
+      const keys = items.map((item) => buildSentenceKey(item.words.map((w) => w.wordHr)));
+      const duplicateIndexes = keys.flatMap((key, index) =>
+        existing.has(key) || keys.some((other, j) => j !== index && other === key) ? [index] : [],
+      );
+      if (duplicateIndexes.length > 0) {
+        throw new ConflictException({
+          statusCode: 409,
+          error: 'Conflict',
+          message: 'Some sentences already exist in this topic or repeat in the batch',
+          duplicateIndexes,
+        });
+      }
+
+      const { _max } = await tx.buildSentenceItem.aggregate({
+        where: { topicId },
+        _max: { sortOrder: true },
+      });
+      const base = _max.sortOrder === null ? 0 : _max.sortOrder + 1;
+
+      const result = [];
+      for (const [index, item] of items.entries()) {
+        result.push(
+          await tx.buildSentenceItem.create({
+            data: {
+              topicId,
+              translationRu: item.translationRu,
+              translationUk: item.translationUk,
+              translationEn: item.translationEn,
+              sortOrder: base + index,
+              words: {
+                create: item.words.map((w) => ({
+                  wordHr: w.wordHr,
+                  position: w.position,
+                  distractors: w.distractors,
+                })),
+              },
+            },
+            include: { words: { orderBy: { position: 'asc' } } },
+          }),
+        );
+      }
+      return result;
+    });
+
+    await this.invalidateItemsCache(topicId, ExerciseType.BUILD_SENTENCE);
+    return created;
   }
 
   async updateBuildSentenceItem(id: string, dto: UpdateBuildSentenceItemDto) {
@@ -428,13 +533,13 @@ export class ContentService {
         let pool: string[];
         if (matchingSet) {
           const setOptions = matchingSet.words.filter((w) => w !== word.wordHr);
-          this.shuffleArray(setOptions);
+          shuffleArray(setOptions);
           pool = [word.wordHr, ...setOptions.slice(0, 5)];
         } else {
           pool = [word.wordHr, ...word.distractors];
           if (pool.length < 6) {
             const candidates = uniqueWords.filter((w) => !pool.includes(w));
-            this.shuffleArray(candidates);
+            shuffleArray(candidates);
             pool.push(...candidates.slice(0, 6 - pool.length));
           }
         }
@@ -442,18 +547,10 @@ export class ContentService {
           id: word.id,
           wordHr: word.wordHr,
           position: word.position,
-          options: this.shuffleArray([...pool.slice(0, 6)]),
+          options: shuffleArray([...pool.slice(0, 6)]),
         };
       }),
     }));
-  }
-
-  private shuffleArray<T>(arr: T[]): T[] {
-    for (let i = arr.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [arr[i], arr[j]] = [arr[j], arr[i]];
-    }
-    return arr;
   }
 
   private async countTopicItems(topicId: string): Promise<number> {
@@ -513,7 +610,7 @@ export class ContentService {
       const matchingSet = sets.find((s) => s.words.some((w) => w.toLowerCase() === wordLower));
       if (matchingSet) {
         const pool = matchingSet.words.filter((w) => w.toLowerCase() !== wordLower);
-        this.shuffleArray(pool);
+        shuffleArray(pool);
         return { response: JSON.stringify({ words: pool.slice(0, 5) }) };
       }
     }
@@ -529,4 +626,28 @@ export class ContentService {
       throw new BadGatewayException('LLM request failed');
     }
   }
+}
+
+/**
+ * Checks the rules the DTO cannot express and returns the item with its words
+ * sorted by position.
+ */
+function validateBatchItem(item: BuildSentenceBatchItemDto, index: number) {
+  const words = [...item.words].sort((a, b) => a.position - b.position);
+  if (words.some((word, position) => word.position !== position)) {
+    throw new BadRequestException(`Item ${index}: word positions must be 0..${words.length - 1}`);
+  }
+  for (const word of words) {
+    const wordKey = word.wordHr.toLowerCase();
+    const distractorKeys = word.distractors.map((d) => d.toLowerCase());
+    if (distractorKeys.includes(wordKey)) {
+      throw new BadRequestException(
+        `Item ${index}: a distractor of "${word.wordHr}" equals the word`,
+      );
+    }
+    if (new Set(distractorKeys).size !== distractorKeys.length) {
+      throw new BadRequestException(`Item ${index}: distractors of "${word.wordHr}" repeat`);
+    }
+  }
+  return { ...item, words };
 }

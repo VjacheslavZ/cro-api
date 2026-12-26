@@ -61,7 +61,7 @@ Admin manages content as flat **ExerciseTopic** entities. Each topic can have mu
 
 - **Route**: `/topics/:topicId/items` — tabbed interface with one tab per exercise type
 - **Exercise type toggles**: switch controls at the top of the page to enable/disable each exercise type for the topic (maps to `ExerciseTopicType` records via `PATCH /admin/topics/:id/exercise-types`)
-- **Tabs**: Type the Answer, Flashcards, Fill in the Blank — each tab shows a table of items with inline create/edit forms
+- **Tabs**: Type the Answer, Flashcards, Fill in the Blank, Build a Sentence — each tab shows a table of items with inline create/edit forms
 
 #### Type the Answer items
 - Fields: `baseForm`, `answer`, `translationRu`, `translationUk`, `translationEn`, `sortOrder`
@@ -71,6 +71,12 @@ Admin manages content as flat **ExerciseTopic** entities. Each topic can have mu
 
 #### Fill in the Blank items
 - Fields: `sentenceHr` (with `{{BLANK}}` placeholder), `blankAnswer`, `translationRu`, `translationUk`, `translationEn`, `sortOrder`
+
+#### Build a Sentence items
+- **Manual form** ("Add Item" / edit, `AddBuildSentenceItem`): Croatian sentence split into word slots on blur (duplicate check against the topic via `GET .../build-sentence-items/check`), RU/UK/EN auto-translation through `POST /admin/llm/generate` (`sentence_translation`), and per-word distractors with an LLM regenerate button. The old single-sentence "Generate with LLM" section and its editable format prompt (`bsa_fixed_prompt` in localStorage) were removed; the batch flow below replaces them (amount 1 covers one sentence).
+- **Generate items** (`GenerateItems/GenerateItemsPanel`): a react-hook-form + zod form with `Prompt` (required, ≤2000 characters, remembered per topic in localStorage `bsa_prompt_<topicId>`), `Amount` (1–20, default 1) and `Dictionary Collections` (optional multi-select of `GET /admin/dictionary-collections` by `nameEn`, ≤10). Generate is disabled while the form is invalid or a request runs. It calls `POST /admin/topics/:id/build-sentence-items/generate`; each run replaces the preview, and a warning shows "Generated X of N: D duplicates, I invalid" when the API reports a shortfall.
+- **Preview**: per example a checkbox (checked by default), the editable Croatian sentence (re-split on blur: unchanged words keep their distractors, changed words start with none), editable translations, the collection words used, per-word distractors (multi-select of `distractorOptions`, own words can be typed) and the Distractor Set name. "Regenerate" asks for one sentence with the current prompt and collections and the other examples' sentences as `excludeSentences`, and replaces only that example; when nothing comes back the example stays and a notice is shown.
+- **Save selected** posts the checked examples to `POST /admin/topics/:id/build-sentence-items/batch` (one transaction). It is disabled, with the reason shown, when nothing is checked or a checked example is invalid (translations required, ≥1 word, exactly 5 distractors per word, none equal to the word, no repeats, no two checked examples with the same sentence). On success the panel closes and `['build-sentence-items', topicId]` is invalidated; on 409 the examples named by `duplicateIndexes` are marked as duplicates and nothing is saved. Errors (502, 503, …) show in an Alert and keep the form values and the preview.
 
 ### Dictionary collection management (admin)
 
