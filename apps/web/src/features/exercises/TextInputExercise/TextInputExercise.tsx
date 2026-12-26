@@ -3,6 +3,9 @@
  * @description Generic text-input exercise component. Shows a prompt, accepts a typed answer,
  * checks it via normalizeAnswer, and calls onAnswer. Used by TypeTheAnswerExercise,
  * FillInBlankExercise, and dictionary practice (word-to-translate, translate-to-word).
+ * With `acceptVariants` (word exercises only) any one variant of the answer split on `,` `;` `/`
+ * is accepted too, and the hint leads to the variant with the longest matching prefix; without
+ * it only the whole answer counts.
  * On correct answer: auto-advances after VITE_CORRECT_DELAY_MS (default 1000ms).
  * On incorrect: shows the error and waits for user to press "Next" or Enter.
  * Keyboard shortcut: Enter to check (when input is non-empty), Enter again to advance.
@@ -26,7 +29,7 @@ import { ArrowRightIcon, LightbulbIcon } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { normalizeAnswer } from '@/shared/lib/content-utils.ts';
+import { getHintInput, isAnswerAccepted, splitAnswerVariants } from '@/shared/lib/content-utils.ts';
 import { useSpeech } from '@/shared/hooks/useSpeech.ts';
 import { parkKeyboard } from '@/shared/lib/keyboard-keeper.ts';
 
@@ -54,6 +57,7 @@ interface TextInputExerciseProps {
   correctMessage: string;
   incorrectMessage: string;
   wordToSpeak?: string;
+  acceptVariants?: boolean;
   progress?: ProgressProps;
   onAnswer: (answer: { itemId: string; givenAnswer: string; isCorrect: boolean }) => void;
 }
@@ -67,6 +71,8 @@ interface TextInputExerciseProps {
  * @param props.correctMessage - Alert text shown on correct answer
  * @param props.incorrectMessage - Alert text shown on incorrect answer (typically includes the correct answer)
  * @param props.wordToSpeak - Croatian word spoken aloud when the answer is revealed; omit to disable speech
+ * @param props.acceptVariants - Also accept any one variant of correctAnswer (split on `,` `;` `/`);
+ * the hint then leads to the variant with the longest matching prefix. Default false: whole answer only
  * @param props.onAnswer - Called with `{ itemId, givenAnswer, isCorrect }` once the user confirms their answer
  */
 export function TextInputExercise({
@@ -77,6 +83,7 @@ export function TextInputExercise({
   correctMessage,
   incorrectMessage,
   wordToSpeak,
+  acceptVariants = false,
   progress,
   onAnswer,
 }: TextInputExerciseProps) {
@@ -130,30 +137,20 @@ export function TextInputExercise({
     if (checked) return;
     hintUsedRef.current = true;
 
-    let correctPrefixLen = 0;
-    for (let i = 0; i < input.length && i < correctAnswer.length; i++) {
-      if (
-        input[i].normalize('NFC').toLowerCase() === correctAnswer[i].normalize('NFC').toLowerCase()
-      ) {
-        correctPrefixLen = i + 1;
-      } else {
-        break;
-      }
-    }
+    const variants = acceptVariants ? splitAnswerVariants(correctAnswer) : [];
+    const hintTargets = variants.length > 0 ? variants : [correctAnswer];
+    const newInput = getHintInput(input, hintTargets);
+    if (newInput === null) return;
 
-    const nextChar = correctAnswer[correctPrefixLen];
-    if (nextChar === undefined) return;
-
-    const newInput = correctAnswer.slice(0, correctPrefixLen) + nextChar;
     setInput(newInput);
-    if (normalizeAnswer(newInput) === normalizeAnswer(correctAnswer)) {
+    if (isAnswerAccepted(newInput, correctAnswer, acceptVariants)) {
       handleCheck(newInput);
     }
   };
 
   const handleCheck = (currentInput = input) => {
     const correct =
-      !hintUsedRef.current && normalizeAnswer(currentInput) === normalizeAnswer(correctAnswer);
+      !hintUsedRef.current && isAnswerAccepted(currentInput, correctAnswer, acceptVariants);
     setIsCorrect(correct);
     setChecked(true);
     if (wordToSpeak) speak(wordToSpeak);
@@ -196,7 +193,7 @@ export function TextInputExercise({
               if (checked) return;
               const value = e.target.value;
               setInput(value);
-              if (!checked && normalizeAnswer(value) === normalizeAnswer(correctAnswer)) {
+              if (!checked && isAnswerAccepted(value, correctAnswer, acceptVariants)) {
                 handleCheck(value);
               }
             }}

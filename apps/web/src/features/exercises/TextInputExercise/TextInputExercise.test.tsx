@@ -144,4 +144,230 @@ describe('TextInputExercise', () => {
 
     expect(input).toHaveFocus();
   });
+
+  it('without acceptVariants a single variant is not accepted', async () => {
+    const user = userEvent.setup();
+    const onAnswer = jest.fn();
+    renderWithProviders(
+      <TextInputExercise
+        {...defaultProps}
+        correctAnswer="sam, si"
+        incorrectMessage="Incorrect. The correct answer is: sam, si"
+        onAnswer={onAnswer}
+      />,
+    );
+
+    await user.type(screen.getByPlaceholderText('Enter answer...'), 'sam');
+
+    expect(screen.queryByText('Correct!')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Check' }));
+    expect(screen.getByText('Incorrect. The correct answer is: sam, si')).toBeInTheDocument();
+  });
+
+  describe('with acceptVariants', () => {
+    const variantProps = {
+      ...defaultProps,
+      correctAnswer: 'в настоящее время, сейчас',
+      incorrectMessage: 'Incorrect. Correct answer: в настоящее время, сейчас',
+      acceptVariants: true,
+    };
+
+    it('accepts one variant automatically, then calls onAnswer after the delay', async () => {
+      jest.useFakeTimers();
+      const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+      const onAnswer = jest.fn();
+      renderWithProviders(<TextInputExercise {...variantProps} onAnswer={onAnswer} />);
+
+      await user.type(screen.getByPlaceholderText('Enter answer...'), '  СЕЙЧАС');
+
+      expect(await screen.findByText('Correct!')).toBeInTheDocument();
+      expect(onAnswer).not.toHaveBeenCalled();
+
+      jest.advanceTimersByTime(1000);
+
+      expect(onAnswer).toHaveBeenCalledWith({
+        itemId: 'item1',
+        givenAnswer: '  СЕЙЧАС',
+        isCorrect: true,
+      });
+    });
+
+    it.each([
+      ['в настоящее время', 'в настоящее время, сейчас'],
+      ['теперь', 'сейчас; теперь'],
+      ['теперь', 'сейчас/теперь'],
+    ])('accepts the variant «%s» of «%s»', async (typed, correctAnswer) => {
+      const user = userEvent.setup();
+      renderWithProviders(
+        <TextInputExercise {...variantProps} correctAnswer={correctAnswer} onAnswer={jest.fn()} />,
+      );
+
+      await user.type(screen.getByPlaceholderText('Enter answer...'), typed);
+
+      expect(screen.getByText('Correct!')).toBeInTheDocument();
+    });
+
+    it('accepts the whole original string pasted in another case with surrounding spaces', async () => {
+      const user = userEvent.setup();
+      renderWithProviders(<TextInputExercise {...variantProps} onAnswer={jest.fn()} />);
+
+      await user.click(screen.getByPlaceholderText('Enter answer...'));
+      await user.paste('  В НАСТОЯЩЕЕ ВРЕМЯ, СЕЙЧАС  ');
+
+      expect(screen.getByText('Correct!')).toBeInTheDocument();
+    });
+
+    it.each([
+      ['дом', 'дом'],
+      ['сейчас', 'сейчас,'],
+      ['теперь', 'сейчас, , теперь'],
+    ])(
+      'accepts a single-variant answer and non-empty variants around empty ones («%s» of «%s»)',
+      async (typed, correctAnswer) => {
+        const user = userEvent.setup();
+        renderWithProviders(
+          <TextInputExercise
+            {...variantProps}
+            correctAnswer={correctAnswer}
+            onAnswer={jest.fn()}
+          />,
+        );
+
+        await user.type(screen.getByPlaceholderText('Enter answer...'), typed);
+
+        expect(screen.getByText('Correct!')).toBeInTheDocument();
+      },
+    );
+
+    it('keeps Check disabled and ignores Enter for an empty input', async () => {
+      const user = userEvent.setup();
+      const onAnswer = jest.fn();
+      renderWithProviders(
+        <TextInputExercise
+          {...variantProps}
+          correctAnswer="сейчас, , теперь"
+          onAnswer={onAnswer}
+        />,
+      );
+
+      expect(screen.getByRole('button', { name: 'Check' })).toBeDisabled();
+      await user.type(screen.getByPlaceholderText('Enter answer...'), '{Enter}');
+
+      expect(screen.queryByText('Correct!')).not.toBeInTheDocument();
+      expect(screen.queryByText(variantProps.incorrectMessage)).not.toBeInTheDocument();
+      expect(onAnswer).not.toHaveBeenCalled();
+    });
+
+    it('rejects an input that matches no variant and shows the incorrect message with Next', async () => {
+      const user = userEvent.setup();
+      renderWithProviders(<TextInputExercise {...variantProps} onAnswer={jest.fn()} />);
+
+      await user.type(screen.getByPlaceholderText('Enter answer...'), 'сейч{Enter}');
+
+      expect(screen.getByText(variantProps.incorrectMessage)).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Next' })).toBeInTheDocument();
+    });
+
+    it('rejects a reordered combination of variants pasted at once', async () => {
+      const user = userEvent.setup();
+      renderWithProviders(
+        <TextInputExercise
+          {...variantProps}
+          correctAnswer="сейчас, , теперь"
+          incorrectMessage="Incorrect. Correct answer: сейчас, , теперь"
+          onAnswer={jest.fn()}
+        />,
+      );
+
+      await user.click(screen.getByPlaceholderText('Enter answer...'));
+      await user.paste('теперь сейчас');
+      await user.click(screen.getByRole('button', { name: 'Check' }));
+
+      expect(screen.getByText('Incorrect. Correct answer: сейчас, , теперь')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Next' })).toBeInTheDocument();
+    });
+
+    it('accepts a Croatian variant', async () => {
+      const user = userEvent.setup();
+      renderWithProviders(
+        <TextInputExercise {...variantProps} correctAnswer="sada, trenutno" onAnswer={jest.fn()} />,
+      );
+
+      await user.type(screen.getByPlaceholderText('Enter answer...'), 'trenutno');
+
+      expect(screen.getByText('Correct!')).toBeInTheDocument();
+    });
+
+    it('hint extends the variant with the longest matching prefix', async () => {
+      const user = userEvent.setup();
+      renderWithProviders(<TextInputExercise {...variantProps} onAnswer={jest.fn()} />);
+
+      const input = screen.getByPlaceholderText('Enter answer...');
+      await user.type(input, 'се');
+      await user.click(screen.getByTitle('Hint'));
+
+      expect(input).toHaveValue('сей');
+    });
+
+    it('hint falls back to the first variant', async () => {
+      const user = userEvent.setup();
+      renderWithProviders(<TextInputExercise {...variantProps} onAnswer={jest.fn()} />);
+
+      const input = screen.getByPlaceholderText('Enter answer...');
+      await user.click(screen.getByTitle('Hint'));
+      expect(input).toHaveValue('в');
+
+      await user.clear(input);
+      await user.type(input, 'х');
+      await user.click(screen.getByTitle('Hint'));
+      expect(input).toHaveValue('в');
+    });
+
+    it('hint that completes a variant auto-checks as incorrect', async () => {
+      const user = userEvent.setup();
+      const onAnswer = jest.fn();
+      renderWithProviders(
+        <TextInputExercise
+          {...variantProps}
+          correctAnswer="да, нет"
+          incorrectMessage="Incorrect. Correct answer: да, нет"
+          onAnswer={onAnswer}
+        />,
+      );
+
+      const input = screen.getByPlaceholderText('Enter answer...');
+      await user.type(input, 'не');
+      await user.click(screen.getByTitle('Hint'));
+
+      expect(input).toHaveValue('нет');
+      expect(screen.getByText('Incorrect. Correct answer: да, нет')).toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', { name: 'Next' }));
+
+      expect(onAnswer).toHaveBeenCalledWith({
+        itemId: 'item1',
+        givenAnswer: 'нет',
+        isCorrect: false,
+      });
+    });
+
+    it('accepts at the first matching variant when one variant is a prefix of another', async () => {
+      jest.useFakeTimers();
+      const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+      const onAnswer = jest.fn();
+      renderWithProviders(
+        <TextInputExercise {...variantProps} correctAnswer="сей, сейчас" onAnswer={onAnswer} />,
+      );
+
+      await user.type(screen.getByPlaceholderText('Enter answer...'), 'сейчас');
+      jest.advanceTimersByTime(1000);
+
+      expect(onAnswer).toHaveBeenCalledTimes(1);
+      expect(onAnswer).toHaveBeenCalledWith({
+        itemId: 'item1',
+        givenAnswer: 'сей',
+        isCorrect: true,
+      });
+    });
+  });
 });
