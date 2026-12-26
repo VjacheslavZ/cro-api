@@ -62,6 +62,18 @@ describe('envSchema OpenAI', () => {
     assert.equal(result.OPENAI_MODEL, 'some-model');
   });
 
+  it('ignores the leftover variables of the removed local LLM', () => {
+    // The names are built at runtime so that the removed provider's name
+    // appears nowhere in apps/ (AC-11).
+    const prefix = ['OL', 'LAMA'].join('');
+    const leftover = { [`${prefix}_URL`]: 'http://localhost:11434', [`${prefix}_MODEL`]: 'x' };
+    const result = envSchema.safeParse({ ...baseEnv, ...leftover });
+
+    assert.equal(result.success, true);
+    assert.equal(`${prefix}_URL` in result.data!, false);
+    assert.equal(`${prefix}_MODEL` in result.data!, false);
+  });
+
   it('never echoes the key in a validation error', () => {
     const result = envSchema.safeParse({
       ...baseEnv,

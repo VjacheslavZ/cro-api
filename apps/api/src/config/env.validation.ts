@@ -24,8 +24,6 @@ export const envSchema = z
     SENTRY_DSN: z.string().url().optional().or(z.literal('')),
     PORT: z.coerce.number().default(3000),
     NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
-    OLLAMA_URL: z.string().url().default('http://localhost:11434'),
-    OLLAMA_MODEL: z.string().default('translategemma:12b'),
     // Optional: without a key the AI features return empty values (dictionary)
     // or 503 (admin LLM proxy).
     OPENAI_API_KEY: z
