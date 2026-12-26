@@ -1,3 +1,10 @@
+/**
+ * @module ContentService
+ * @description Topics and per-type exercise item CRUD, the cached public item
+ * reads, Distractor Sets and the admin LLM proxy. Build a Sentence duplicates
+ * use the shared key from `build-sentence-text.ts`.
+ * @usedBy AdminContentController, ContentController, ProgressService
+ */
 import {
   BadGatewayException,
   ConflictException,
@@ -6,12 +13,15 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { ExerciseType } from '@cro/shared';
+import { Prisma } from '@prisma/client';
 
 import { PrismaService } from '../../prisma/prisma.service';
 import { LlmNotConfiguredError } from '../../llm/llm.errors';
 import { LlmService } from '../../llm/llm.service';
 import { ContentCacheService } from './content-cache.service';
 import { LLM_PROXY_FORMATS } from './llm-proxy.formats';
+import { buildSentenceKey } from './build-sentence-text';
+import { shuffleArray } from './shuffle';
 import { CreateTopicDto } from './dto/create-topic.dto';
 import { UpdateTopicDto } from './dto/update-topic.dto';
 import { CreateTypeTheAnswerItemDto } from './dto/create-type-the-answer-item.dto';
@@ -26,6 +36,9 @@ import { UpdateBuildSentenceWordDto } from './dto/update-build-sentence-word.dto
 import { LlmGenerateDto } from './dto/llm-generate.dto';
 import { CreateDistractorSetDto } from './dto/create-distractor-set.dto';
 import { UpdateDistractorSetDto } from './dto/update-distractor-set.dto';
+
+/** A Prisma client or transaction client that can read Build a Sentence items. */
+export type BuildSentenceReader = Pick<Prisma.TransactionClient, 'buildSentenceItem'>;
 
 @Injectable()
 export class ContentService {
@@ -251,25 +264,47 @@ export class ContentService {
     });
   }
 
+  /**
+   * Checks whether a Croatian sentence already exists in the topic, using the
+   * shared duplicate key (words, trailing punctuation removed, single spaces,
+   * trimmed, case-insensitive).
+   * @param topicId - The topic to search
+   * @param sentence - The sentence as typed by the admin
+   * @param excludeId - Optional item id to ignore (the item being edited)
+   * @returns `{ exists }`
+   */
   async checkBuildSentenceDuplicate(
     topicId: string,
     sentence: string,
     excludeId?: string,
   ): Promise<{ exists: boolean }> {
-    const items = await this.prisma.buildSentenceItem.findMany({
+    const keys = await this.getBuildSentenceKeys(topicId, this.prisma, excludeId);
+    return { exists: keys.has(buildSentenceKey(sentence)) };
+  }
+
+  /**
+   * Returns the duplicate keys of all Build a Sentence items of a topic, from
+   * one query.
+   * @param topicId - The topic to read
+   * @param client - Optional Prisma client, for example a transaction client
+   * @param excludeId - Optional item id whose key is left out
+   * @returns The set of keys (see `buildSentenceKey`)
+   */
+  async getBuildSentenceKeys(
+    topicId: string,
+    client: BuildSentenceReader = this.prisma,
+    excludeId?: string,
+  ): Promise<Set<string>> {
+    const items = await client.buildSentenceItem.findMany({
       where: { topicId },
-      include: { words: { orderBy: { position: 'asc' } } },
+      select: { id: true, words: { select: { wordHr: true }, orderBy: { position: 'asc' } } },
     });
-    const normalized = sentence.trim().toLowerCase();
+    const keys = new Set<string>();
     for (const item of items) {
       if (excludeId && item.id === excludeId) continue;
-      const itemSentence = item.words
-        .map((w) => w.wordHr)
-        .join(' ')
-        .toLowerCase();
-      if (itemSentence === normalized) return { exists: true };
+      keys.add(buildSentenceKey(item.words.map((w) => w.wordHr)));
     }
-    return { exists: false };
+    return keys;
   }
 
   async createBuildSentenceItem(dto: CreateBuildSentenceItemDto) {
@@ -428,13 +463,13 @@ export class ContentService {
         let pool: string[];
         if (matchingSet) {
           const setOptions = matchingSet.words.filter((w) => w !== word.wordHr);
-          this.shuffleArray(setOptions);
+          shuffleArray(setOptions);
           pool = [word.wordHr, ...setOptions.slice(0, 5)];
         } else {
           pool = [word.wordHr, ...word.distractors];
           if (pool.length < 6) {
             const candidates = uniqueWords.filter((w) => !pool.includes(w));
-            this.shuffleArray(candidates);
+            shuffleArray(candidates);
             pool.push(...candidates.slice(0, 6 - pool.length));
           }
         }
@@ -442,18 +477,10 @@ export class ContentService {
           id: word.id,
           wordHr: word.wordHr,
           position: word.position,
-          options: this.shuffleArray([...pool.slice(0, 6)]),
+          options: shuffleArray([...pool.slice(0, 6)]),
         };
       }),
     }));
-  }
-
-  private shuffleArray<T>(arr: T[]): T[] {
-    for (let i = arr.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [arr[i], arr[j]] = [arr[j], arr[i]];
-    }
-    return arr;
   }
 
   private async countTopicItems(topicId: string): Promise<number> {
@@ -513,7 +540,7 @@ export class ContentService {
       const matchingSet = sets.find((s) => s.words.some((w) => w.toLowerCase() === wordLower));
       if (matchingSet) {
         const pool = matchingSet.words.filter((w) => w.toLowerCase() !== wordLower);
-        this.shuffleArray(pool);
+        shuffleArray(pool);
         return { response: JSON.stringify({ words: pool.slice(0, 5) }) };
       }
     }

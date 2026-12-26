@@ -773,6 +773,81 @@ describe('ContentService', () => {
 
         assert.deepEqual(result, { exists: false });
       });
+
+      const STORED_STUDENT = [
+        {
+          id: 'bs1',
+          words: [
+            { position: 0, wordHr: 'Ja' },
+            { position: 1, wordHr: 'sam' },
+            { position: 2, wordHr: 'student' },
+          ],
+        },
+      ];
+
+      for (const query of ['ja sam student.', ' JA SAM STUDENT ', 'Ja  sam student!']) {
+        it(`should match "${query}" against the stored words with the shared key`, async () => {
+          prisma.buildSentenceItem.findMany.mock.mockImplementation(async () => STORED_STUDENT);
+
+          const result = await service.checkBuildSentenceDuplicate('topic1', query);
+
+          assert.deepEqual(result, { exists: true });
+        });
+      }
+
+      it('should only look at the items of the given topic', async () => {
+        prisma.buildSentenceItem.findMany.mock.mockImplementation(async (args: never) =>
+          (args as { where: { topicId: string } }).where.topicId === 'topic1' ? STORED_STUDENT : [],
+        );
+
+        const result = await service.checkBuildSentenceDuplicate('topic2', 'Ja sam student');
+
+        assert.deepEqual(result, { exists: false });
+        assert.deepEqual(prisma.buildSentenceItem.findMany.mock.calls[0].arguments[0].where, {
+          topicId: 'topic2',
+        });
+      });
+    });
+
+    describe('getBuildSentenceKeys', () => {
+      it('should return the duplicate keys of the topic items from one query', async () => {
+        prisma.buildSentenceItem.findMany.mock.mockImplementation(async () => [
+          {
+            id: 'bs1',
+            words: [
+              { position: 0, wordHr: 'Ja' },
+              { position: 1, wordHr: 'sam' },
+              { position: 2, wordHr: 'student' },
+            ],
+          },
+          { id: 'bs2', words: [{ position: 0, wordHr: 'Idem.' }] },
+        ]);
+
+        const keys = await service.getBuildSentenceKeys('topic1');
+
+        assert.deepEqual([...keys].sort(), ['idem', 'ja sam student']);
+        assert.equal(prisma.buildSentenceItem.findMany.mock.callCount(), 1);
+        assert.deepEqual(prisma.buildSentenceItem.findMany.mock.calls[0].arguments[0].where, {
+          topicId: 'topic1',
+        });
+      });
+
+      it('should use the given client and skip the excluded item', async () => {
+        const tx = {
+          buildSentenceItem: {
+            findMany: mock.fn(async () => [
+              { id: 'bs1', words: [{ position: 0, wordHr: 'Ja' }] },
+              { id: 'bs2', words: [{ position: 0, wordHr: 'Ti' }] },
+            ]),
+          },
+        };
+
+        const keys = await service.getBuildSentenceKeys('topic1', tx as never, 'bs1');
+
+        assert.deepEqual([...keys], ['ti']);
+        assert.equal(tx.buildSentenceItem.findMany.mock.callCount(), 1);
+        assert.equal(prisma.buildSentenceItem.findMany.mock.callCount(), 0);
+      });
     });
 
     describe('createBuildSentenceItem', () => {
