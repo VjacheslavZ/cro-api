@@ -82,7 +82,7 @@ export function LLMPromptSection({ topicId, onGenerate }: Props) {
       try {
         const { data: raw } = await apiClient.post<{ response: string }>('/admin/llm/generate', {
           prompt: `${userPrompt}\n\n${fixedPrompt}`,
-          options: { temperature: 1, top_p: 0.9, repeat_penalty: 1.2 },
+          schema: 'sentence_translation',
         });
         const data: LLMRawResponse = JSON.parse(raw.response);
 
