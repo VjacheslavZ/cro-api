@@ -2,7 +2,7 @@
  * @module AddBuildSentenceItem
  * @description Create/edit form for a single Build-a-Sentence item. Coordinates word-slot
  * parsing, per-word distractor generation via LLM, sentence translation auto-fill, and
- * duplicate checking. Resets to the editing item's values whenever the editing prop changes.
+ * duplicate checking. Batch generation lives in GenerateItemsPanel, not here. Resets to the editing item's values whenever the editing prop changes.
  * @usedBy BuildSentencePage
  */
 import { useEffect, useState } from 'react';
@@ -13,7 +13,6 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { buildSentenceSchema, defaultValues } from '../schema.ts';
 import type { BuildSentenceFormData, BuildSentenceItemData } from '../schema.ts';
 import { SentenceFields } from '../SentenceFields.tsx';
-import { LLMPromptSection } from '../LLMPromptSection.tsx';
 import { useDistractors } from './useDistractors.ts';
 import { useDistractorRegen } from './useDistractorRegen.ts';
 import { useLlmTranslation } from './useLlmTranslation.ts';
@@ -99,7 +98,7 @@ export function AddBuildSentenceItem({ topicId, editing, isPending, onSubmit }: 
     return () => clearTimeout(id);
   }, [sentenceHr]);
 
-  const { isLlmLoading, skipLlmRef } = useLlmTranslation({
+  const { isLlmLoading } = useLlmTranslation({
     debouncedSentence,
     editing,
     setValue,
@@ -107,23 +106,18 @@ export function AddBuildSentenceItem({ topicId, editing, isPending, onSubmit }: 
     handleRegenerate,
   });
 
-  const { isCheckingDuplicate, handleSentenceBlur, handleGenerate } = useSentenceActions({
+  const { isCheckingDuplicate, handleSentenceBlur } = useSentenceActions({
     topicId,
     editing,
     watch,
     setValue,
-    reset,
     setError,
     clearErrors,
     setDistractorInputs,
-    clearDistractorInputs,
-    skipLlmRef,
-    handleRegenerate,
   });
 
   return (
     <Paper sx={{ p: 2, mb: 2 }}>
-      <LLMPromptSection topicId={topicId} onGenerate={handleGenerate} />
       <Box
         component="form"
         onSubmit={handleSubmit(async (data) => {

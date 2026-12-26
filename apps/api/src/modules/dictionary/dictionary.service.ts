@@ -4,13 +4,13 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import { Prisma } from '@prisma/client';
 import { NativeLanguage } from '@cro/shared';
 import { DICTIONARY_WORDS_PER_PAGE } from '@cro/shared';
 
 import { PrismaService } from '../../prisma/prisma.service';
-import { EnvConfig } from '../../config/env.validation';
+import { LlmService } from '../../llm/llm.service';
+import { AI_TRANSLATION_ADMIN_FORMAT, AI_TRANSLATION_FORMAT } from './ai-translation.formats';
 import { DictionaryReviewService } from './dictionary-review.service';
 import { AddWordDto } from './dto/add-word.dto';
 import { UpdateWordDto } from './dto/update-word.dto';
@@ -20,7 +20,7 @@ import { GetWordsQueryDto } from './dto/get-words-query.dto';
 export class DictionaryService {
   constructor(
     private prisma: PrismaService,
-    private config: ConfigService<EnvConfig>,
+    private llm: LlmService,
     private reviewService: DictionaryReviewService,
   ) {}
 
@@ -335,24 +335,11 @@ export class DictionaryService {
       'If the word has multiple distinct meanings, include all of them.',
       'Also provide 2-3 short Croatian example sentences (3-6 words each) that use the word in context.',
       `For each sentence include its translation to ${langLabel}.`,
-      'Respond with a JSON object with exactly two keys:',
-      '  "translations": array of strings — one string per meaning',
-      '  "sentences": array of objects, each with keys "hr" (Croatian sentence) and "translation" (its translation)',
-      'Do not add any explanation, commentary, or additional keys.',
       `Croatian word: ${wordHr}`,
     ].join('\n');
 
-    const ollamaUrl = this.config.get('OLLAMA_URL');
-    const ollamaModel = this.config.get('OLLAMA_MODEL');
     try {
-      const res = await fetch(`${ollamaUrl}/api/generate`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ model: ollamaModel, format: 'json', stream: false, prompt }),
-      });
-      if (!res.ok) return { translations: [], sentences: [] };
-      const body = (await res.json()) as { response?: string };
-      const parsed = JSON.parse(body.response ?? '') as {
+      const parsed = (await this.llm.generateJson(prompt, AI_TRANSLATION_FORMAT)) as {
         translations?: unknown;
         sentences?: unknown;
       };
@@ -393,25 +380,11 @@ export class DictionaryService {
       'You are a translation assistant.',
       'Translate the following Croatian word or short phrase to Russian, Ukrainian, and English.',
       'If the word has multiple distinct meanings, list all of them separated by commas.',
-      'Respond with a JSON object with exactly three keys:',
-      '  "translationRu": translation in Russian',
-      '  "translationUk": translation in Ukrainian',
-      '  "translationEn": translation in English',
-      'Do not add any explanation, commentary, or additional keys.',
       `Croatian word: ${wordHr}`,
     ].join('\n');
 
-    const ollamaUrl = this.config.get('OLLAMA_URL');
-    const ollamaModel = this.config.get('OLLAMA_MODEL');
     try {
-      const res = await fetch(`${ollamaUrl}/api/generate`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ model: ollamaModel, format: 'json', stream: false, prompt }),
-      });
-      if (!res.ok) return empty;
-      const body = (await res.json()) as { response?: string };
-      const parsed = JSON.parse(body.response ?? '') as {
+      const parsed = (await this.llm.generateJson(prompt, AI_TRANSLATION_ADMIN_FORMAT)) as {
         translationRu?: unknown;
         translationUk?: unknown;
         translationEn?: unknown;

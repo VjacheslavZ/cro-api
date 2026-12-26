@@ -3,11 +3,12 @@
  * @description Tab for managing Build Sentence items within a topic. Items fetched from
  * GET /admin/topics/:id/build-sentence-items. saveMutation handles add (POST) and edit (PATCH).
  * Each item stores the Croatian sentence split into words with per-word distractors.
+ * "Generate items" toggles GenerateItemsPanel (LLM batch generation with preview and batch save).
  * @usedBy ExercisePage
  */
 import { useCallback, useState } from 'react';
 import { Box, Button } from '@mui/material';
-import { Add as AddIcon } from '@mui/icons-material';
+import { Add as AddIcon, AutoAwesome as AutoAwesomeIcon } from '@mui/icons-material';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 
 import { apiClient } from '../../../api/client.ts';
@@ -21,6 +22,7 @@ import {
   type BuildSentenceItemData,
 } from './AddBuildSentenceItem/AddBuildSentenceItem.tsx';
 import { ContentTable } from './ContentTable.tsx';
+import { GenerateItemsPanel } from './GenerateItems/GenerateItemsPanel.tsx';
 
 const getBuildSentenceSearchText = (item: BuildSentenceItemData) => [
   item.words
@@ -37,6 +39,7 @@ export function BuildSentenceTab({ topicId }: { topicId: string }) {
   const queryClient = useQueryClient();
   const [editing, setEditing] = useState<BuildSentenceItemData | null>(null);
   const [showForm, setShowForm] = useState(false);
+  const [showGenerate, setShowGenerate] = useState(false);
 
   const {
     data: items,
@@ -103,12 +106,23 @@ export function BuildSentenceTab({ topicId }: { topicId: string }) {
         >
           {showForm ? 'Cancel' : 'Add Item'}
         </Button>
+        <Button
+          startIcon={<AutoAwesomeIcon />}
+          variant="outlined"
+          onClick={() => setShowGenerate((open) => !open)}
+        >
+          {showGenerate ? 'Close generator' : 'Generate items'}
+        </Button>
         <ExerciseSearchField
           value={search}
           onChange={setSearch}
           placeholder="Search by sentence (HR, RU, UK, EN)…"
         />
       </Box>
+
+      {showGenerate && (
+        <GenerateItemsPanel topicId={topicId} onClose={() => setShowGenerate(false)} />
+      )}
 
       {showForm && (
         <AddBuildSentenceItem

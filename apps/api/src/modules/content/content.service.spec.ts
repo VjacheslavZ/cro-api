@@ -1,9 +1,12 @@
-import { describe, it, beforeEach, mock } from 'node:test';
+import { describe, it, beforeEach, afterEach, mock } from 'node:test';
 import * as assert from 'node:assert/strict';
 
+import { Logger } from '@nestjs/common';
 import { ExerciseType } from '@cro/shared';
 
+import { LlmService } from '../../llm/llm.service';
 import { ContentService } from './content.service';
+import { LLM_PROXY_FORMATS } from './llm-proxy.formats';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type MockFn = ReturnType<typeof mock.fn<any>>;
@@ -52,6 +55,7 @@ function createMockPrisma() {
       update: mock.fn() as MockFn,
       delete: mock.fn() as MockFn,
       count: mock.fn() as MockFn,
+      aggregate: mock.fn() as MockFn,
     },
     buildSentenceWord: {
       findUnique: mock.fn() as MockFn,
@@ -66,6 +70,31 @@ function createMockPrisma() {
       update: mock.fn() as MockFn,
       delete: mock.fn() as MockFn,
     },
+    $transaction: mock.fn() as MockFn,
+  };
+}
+
+function createMockOpenAi() {
+  return { responses: { create: mock.fn() as MockFn } };
+}
+
+function createLlmService(client: ReturnType<typeof createMockOpenAi> | null) {
+  const config = { get: mock.fn(() => 'test-model') };
+  return new LlmService(client as never, config as never);
+}
+
+function completed(text: string) {
+  return {
+    status: 'completed',
+    output_text: text,
+    output: [
+      {
+        type: 'message',
+        role: 'assistant',
+        status: 'completed',
+        content: [{ type: 'output_text', text }],
+      },
+    ],
   };
 }
 
@@ -93,11 +122,13 @@ describe('ContentService', () => {
   let service: ContentService;
   let prisma: ReturnType<typeof createMockPrisma>;
   let cache: ReturnType<typeof createMockCache>;
+  let openAi: ReturnType<typeof createMockOpenAi>;
 
   beforeEach(() => {
     prisma = createMockPrisma();
     cache = createMockCache();
-    service = new ContentService(prisma as never, cache as never);
+    openAi = createMockOpenAi();
+    service = new ContentService(prisma as never, cache as never, createLlmService(openAi));
   });
 
   describe('getActiveTopics', () => {
@@ -744,6 +775,81 @@ describe('ContentService', () => {
 
         assert.deepEqual(result, { exists: false });
       });
+
+      const STORED_STUDENT = [
+        {
+          id: 'bs1',
+          words: [
+            { position: 0, wordHr: 'Ja' },
+            { position: 1, wordHr: 'sam' },
+            { position: 2, wordHr: 'student' },
+          ],
+        },
+      ];
+
+      for (const query of ['ja sam student.', ' JA SAM STUDENT ', 'Ja  sam student!']) {
+        it(`should match "${query}" against the stored words with the shared key`, async () => {
+          prisma.buildSentenceItem.findMany.mock.mockImplementation(async () => STORED_STUDENT);
+
+          const result = await service.checkBuildSentenceDuplicate('topic1', query);
+
+          assert.deepEqual(result, { exists: true });
+        });
+      }
+
+      it('should only look at the items of the given topic', async () => {
+        prisma.buildSentenceItem.findMany.mock.mockImplementation(async (args: never) =>
+          (args as { where: { topicId: string } }).where.topicId === 'topic1' ? STORED_STUDENT : [],
+        );
+
+        const result = await service.checkBuildSentenceDuplicate('topic2', 'Ja sam student');
+
+        assert.deepEqual(result, { exists: false });
+        assert.deepEqual(prisma.buildSentenceItem.findMany.mock.calls[0].arguments[0].where, {
+          topicId: 'topic2',
+        });
+      });
+    });
+
+    describe('getBuildSentenceKeys', () => {
+      it('should return the duplicate keys of the topic items from one query', async () => {
+        prisma.buildSentenceItem.findMany.mock.mockImplementation(async () => [
+          {
+            id: 'bs1',
+            words: [
+              { position: 0, wordHr: 'Ja' },
+              { position: 1, wordHr: 'sam' },
+              { position: 2, wordHr: 'student' },
+            ],
+          },
+          { id: 'bs2', words: [{ position: 0, wordHr: 'Idem.' }] },
+        ]);
+
+        const keys = await service.getBuildSentenceKeys('topic1');
+
+        assert.deepEqual([...keys].sort(), ['idem', 'ja sam student']);
+        assert.equal(prisma.buildSentenceItem.findMany.mock.callCount(), 1);
+        assert.deepEqual(prisma.buildSentenceItem.findMany.mock.calls[0].arguments[0].where, {
+          topicId: 'topic1',
+        });
+      });
+
+      it('should use the given client and skip the excluded item', async () => {
+        const tx = {
+          buildSentenceItem: {
+            findMany: mock.fn(async () => [
+              { id: 'bs1', words: [{ position: 0, wordHr: 'Ja' }] },
+              { id: 'bs2', words: [{ position: 0, wordHr: 'Ti' }] },
+            ]),
+          },
+        };
+
+        const keys = await service.getBuildSentenceKeys('topic1', tx as never, 'bs1');
+
+        assert.deepEqual([...keys], ['ti']);
+        assert.equal(tx.buildSentenceItem.findMany.mock.callCount(), 1);
+        assert.equal(prisma.buildSentenceItem.findMany.mock.callCount(), 0);
+      });
     });
 
     describe('createBuildSentenceItem', () => {
@@ -787,6 +893,202 @@ describe('ContentService', () => {
             }),
           { name: 'NotFoundException' },
         );
+      });
+    });
+
+    describe('createBuildSentenceItemsBatch', () => {
+      const STORED = [
+        {
+          id: 'bs1',
+          words: [{ wordHr: 'Ja' }, { wordHr: 'sam' }, { wordHr: 'student' }],
+        },
+      ];
+
+      function batchItem(words: string[], extra: Record<string, unknown> = {}) {
+        return {
+          translationRu: 'r',
+          translationUk: 'u',
+          translationEn: 'e',
+          words: words.map((wordHr, position) => ({
+            wordHr,
+            position,
+            distractors: ['d1', 'd2', 'd3', 'd4', 'd5'],
+          })),
+          ...extra,
+        };
+      }
+
+      function setUp(maxSortOrder: number | null) {
+        prisma.exerciseTopic.findUnique.mock.mockImplementation(async () => ({
+          ...baseTopic,
+          topicTypes: [],
+        }));
+        prisma.buildSentenceItem.findMany.mock.mockImplementation(async () => STORED);
+        prisma.buildSentenceItem.aggregate.mock.mockImplementation(async () => ({
+          _max: { sortOrder: maxSortOrder },
+        }));
+        let n = 0;
+        prisma.buildSentenceItem.create.mock.mockImplementation(
+          async (args: { data: { words: { create: { position: number }[] } } }) => {
+            n += 1;
+            return {
+              id: `new${n}`,
+              ...args.data,
+              words: [...args.data.words.create].sort((a, b) => a.position - b.position),
+            };
+          },
+        );
+        prisma.$transaction.mock.mockImplementation(async (fn: (tx: unknown) => unknown) =>
+          fn(prisma),
+        );
+      }
+
+      it('should create all items in one transaction with sortOrder after the maximum', async () => {
+        setUp(4);
+        const unordered = batchItem(['Ti', 'si', 'dobar']);
+        unordered.words.reverse();
+
+        const result = await service.createBuildSentenceItemsBatch('topic1', {
+          items: [unordered, batchItem(['On', 'je', 'tu'])],
+        });
+
+        assert.equal(prisma.$transaction.mock.callCount(), 1);
+        assert.equal(prisma.buildSentenceItem.create.mock.callCount(), 2);
+        const sortOrders = prisma.buildSentenceItem.create.mock.calls.map(
+          (c: { arguments: [{ data: { sortOrder: number } }] }) => c.arguments[0].data.sortOrder,
+        );
+        assert.deepEqual(sortOrders, [5, 6]);
+        const firstArgs = prisma.buildSentenceItem.create.mock.calls[0].arguments[0];
+        assert.equal(firstArgs.data.topicId, 'topic1');
+        assert.deepEqual(firstArgs.include, { words: { orderBy: { position: 'asc' } } });
+        assert.deepEqual(
+          firstArgs.data.words.create.map((w: { wordHr: string }) => w.wordHr),
+          ['Ti', 'si', 'dobar'],
+        );
+        assert.deepEqual(prisma.buildSentenceItem.aggregate.mock.calls[0].arguments[0], {
+          where: { topicId: 'topic1' },
+          _max: { sortOrder: true },
+        });
+        assert.equal(result.length, 2);
+        assert.deepEqual(
+          result[0].words.map((w: { position: number }) => w.position),
+          [0, 1, 2],
+        );
+        assert.deepEqual(
+          cache.invalidate.mock.calls.map((c: { arguments: unknown[] }) => c.arguments[0]),
+          ['content:topic:topic1:items:BUILD_SENTENCE'],
+        );
+      });
+
+      it('should start at sortOrder 0 for an empty topic', async () => {
+        setUp(null);
+
+        await service.createBuildSentenceItemsBatch('topic1', {
+          items: [batchItem(['Ti', 'si']), batchItem(['On', 'je'])],
+        });
+
+        const sortOrders = prisma.buildSentenceItem.create.mock.calls.map(
+          (c: { arguments: [{ data: { sortOrder: number } }] }) => c.arguments[0].data.sortOrder,
+        );
+        assert.deepEqual(sortOrders, [0, 1]);
+      });
+
+      it('should answer 409 with the index of an existing sentence and write nothing', async () => {
+        setUp(4);
+
+        await assert.rejects(
+          service.createBuildSentenceItemsBatch('topic1', {
+            items: [batchItem(['Ti', 'si']), batchItem(['ja', 'SAM', 'student'])],
+          }),
+          (error: { name: string; getResponse: () => { duplicateIndexes: number[] } }) => {
+            assert.equal(error.name, 'ConflictException');
+            assert.deepEqual(error.getResponse().duplicateIndexes, [1]);
+            return true;
+          },
+        );
+        assert.equal(prisma.buildSentenceItem.create.mock.callCount(), 0);
+        assert.equal(cache.invalidate.mock.callCount(), 0);
+      });
+
+      it('should answer 409 with both indexes of an in-batch pair', async () => {
+        setUp(4);
+
+        await assert.rejects(
+          service.createBuildSentenceItemsBatch('topic1', {
+            items: [batchItem(['Ti', 'si']), batchItem(['On', 'je']), batchItem(['ti', 'SI'])],
+          }),
+          (error: { getResponse: () => { duplicateIndexes: number[] } }) => {
+            assert.deepEqual(error.getResponse().duplicateIndexes, [0, 2]);
+            return true;
+          },
+        );
+        assert.equal(prisma.buildSentenceItem.create.mock.callCount(), 0);
+      });
+
+      const INVALID: [string, ReturnType<typeof batchItem>][] = [
+        [
+          'positions that are not 0..n-1',
+          {
+            ...batchItem(['Ti', 'si']),
+            words: [
+              { wordHr: 'Ti', position: 0, distractors: ['a', 'b', 'c', 'd', 'e'] },
+              { wordHr: 'si', position: 2, distractors: ['a', 'b', 'c', 'd', 'e'] },
+            ],
+          },
+        ],
+        [
+          'a repeated position',
+          {
+            ...batchItem(['Ti', 'si']),
+            words: [
+              { wordHr: 'Ti', position: 0, distractors: ['a', 'b', 'c', 'd', 'e'] },
+              { wordHr: 'si', position: 0, distractors: ['a', 'b', 'c', 'd', 'e'] },
+            ],
+          },
+        ],
+        [
+          'a distractor equal to its word',
+          {
+            ...batchItem(['Ti']),
+            words: [{ wordHr: 'Ti', position: 0, distractors: ['ti', 'b', 'c', 'd', 'e'] }],
+          },
+        ],
+        [
+          'a repeated distractor',
+          {
+            ...batchItem(['Ti']),
+            words: [{ wordHr: 'Ti', position: 0, distractors: ['On', 'on', 'c', 'd', 'e'] }],
+          },
+        ],
+      ];
+
+      for (const [label, invalidItem] of INVALID) {
+        it(`should answer 400 for ${label} without a transaction`, async () => {
+          setUp(4);
+
+          await assert.rejects(
+            service.createBuildSentenceItemsBatch('topic1', {
+              items: [batchItem(['On', 'je']), invalidItem],
+            }),
+            (error: { name: string; message: string }) => {
+              assert.equal(error.name, 'BadRequestException');
+              assert.match(error.message, /Item 1/);
+              return true;
+            },
+          );
+          assert.equal(prisma.$transaction.mock.callCount(), 0);
+        });
+      }
+
+      it('should answer 404 for an unknown topic', async () => {
+        setUp(4);
+        prisma.exerciseTopic.findUnique.mock.mockImplementation(async () => null);
+
+        await assert.rejects(
+          service.createBuildSentenceItemsBatch('missing', { items: [batchItem(['Ti'])] }),
+          { name: 'NotFoundException' },
+        );
+        assert.equal(prisma.$transaction.mock.callCount(), 0);
       });
     });
 
@@ -1097,40 +1399,122 @@ describe('ContentService', () => {
   });
 
   describe('llmGenerate', () => {
-    it('should return distractors from a matching set without calling the LLM', async () => {
-      prisma.distractorSet.findMany.mock.mockImplementation(async () => [
-        { id: 'ds1', name: 'pronouns', words: ['Ja', 'Ti', 'On', 'Ona', 'Mi', 'Vi'] },
-      ]);
+    const PRONOUNS = {
+      id: 'ds1',
+      name: 'pronouns',
+      words: ['Ja', 'Ti', 'On', 'Ona', 'Mi', 'Vi', 'Oni'],
+    };
+    const DISTRACTOR_PROMPT = 'String: "ja"\n\n<rules>';
+
+    afterEach(() => {
+      mock.restoreAll();
+    });
+
+    it('should return distractors from a matching set without calling OpenAI', async () => {
+      prisma.distractorSet.findMany.mock.mockImplementation(async () => [PRONOUNS]);
+
+      const result = await service.llmGenerate({
+        prompt: DISTRACTOR_PROMPT,
+        schema: 'distractor_words',
+      });
+
+      const parsed = JSON.parse(result.response) as { words: string[] };
+      assert.ok(parsed.words.length > 0 && parsed.words.length <= 5);
+      assert.ok(parsed.words.every((w) => PRONOUNS.words.includes(w)));
+      assert.equal(
+        parsed.words.some((w) => w.toLowerCase() === 'ja'),
+        false,
+      );
+      assert.equal(openAi.responses.create.mock.callCount(), 0);
+    });
+
+    it('should use a matching set without an API key', async () => {
+      service = new ContentService(prisma as never, cache as never, createLlmService(null));
+      prisma.distractorSet.findMany.mock.mockImplementation(async () => [PRONOUNS]);
+
+      const result = await service.llmGenerate({
+        prompt: DISTRACTOR_PROMPT,
+        schema: 'distractor_words',
+      });
+
+      const parsed = JSON.parse(result.response) as { words: string[] };
+      assert.ok(parsed.words.length <= 5);
+      assert.equal(
+        parsed.words.some((w) => w.toLowerCase() === 'ja'),
+        false,
+      );
+    });
+
+    it('should call OpenAI with the strict distractor_words schema when no set matches', async () => {
+      prisma.distractorSet.findMany.mock.mockImplementation(async () => []);
+      openAi.responses.create.mock.mockImplementation(async () =>
+        completed('{"words":["Ti","On"]}'),
+      );
+
+      const result = await service.llmGenerate({
+        prompt: DISTRACTOR_PROMPT,
+        schema: 'distractor_words',
+      });
+
+      assert.equal(result.response, JSON.stringify({ words: ['Ti', 'On'] }));
+      assert.equal(openAi.responses.create.mock.callCount(), 1);
+      const args = openAi.responses.create.mock.calls[0].arguments[0];
+      assert.equal(args.text.format.name, 'distractor_words');
+      assert.equal(args.text.format.strict, true);
+      assert.deepEqual(args.text.format.schema, LLM_PROXY_FORMATS.distractor_words.schema);
+      assert.equal(args.input[0].content, DISTRACTOR_PROMPT);
+    });
+
+    it('should not use the distractor shortcut for sentence_translation', async () => {
+      prisma.distractorSet.findMany.mock.mockImplementation(async () => [PRONOUNS]);
+      const answer = {
+        sentence: 'Ja idem.',
+        translationRu: 'a',
+        translationUk: 'b',
+        translationEn: 'c',
+      };
+      openAi.responses.create.mock.mockImplementation(async () =>
+        completed(JSON.stringify(answer)),
+      );
+
+      const result = await service.llmGenerate({
+        prompt: DISTRACTOR_PROMPT,
+        schema: 'sentence_translation',
+      });
+
+      assert.deepEqual(JSON.parse(result.response), answer);
+      assert.equal(openAi.responses.create.mock.callCount(), 1);
+      const args = openAi.responses.create.mock.calls[0].arguments[0];
+      assert.equal(args.text.format.name, 'sentence_translation');
+    });
+
+    it('should throw ServiceUnavailableException without an API key', async () => {
       const fetchMock = mock.method(global, 'fetch', async () => {
         throw new Error('should not be called');
       });
+      service = new ContentService(prisma as never, cache as never, createLlmService(null));
+      prisma.distractorSet.findMany.mock.mockImplementation(async () => []);
 
-      const result = await service.llmGenerate({ prompt: 'String: "Ja"\ngenerate distractors' });
-
-      const parsed = JSON.parse(result.response) as { words: string[] };
-      assert.equal(parsed.words.includes('Ja'), false);
+      await assert.rejects(
+        () => service.llmGenerate({ prompt: 'Translate', schema: 'sentence_translation' }),
+        { name: 'ServiceUnavailableException', message: 'LLM is not configured' },
+      );
       assert.equal(fetchMock.mock.callCount(), 0);
     });
 
-    it('should call the LLM when no set matches and return its response', async () => {
-      prisma.distractorSet.findMany.mock.mockImplementation(async () => []);
-      mock.method(global, 'fetch', async () => ({
-        ok: true,
-        json: async () => ({ response: 'llm-response' }),
-      }));
-
-      const result = await service.llmGenerate({ prompt: 'String: "Nepoznata"\ngenerate' });
-
-      assert.equal(result.response, 'llm-response');
-    });
-
-    it('should throw InternalServerErrorException when the LLM responds with an error status', async () => {
-      prisma.distractorSet.findMany.mock.mockImplementation(async () => []);
-      mock.method(global, 'fetch', async () => ({ ok: false, status: 500 }));
-
-      await assert.rejects(() => service.llmGenerate({ prompt: 'no match here' }), {
-        name: 'InternalServerErrorException',
+    it('should throw BadGatewayException when the OpenAI request fails', async () => {
+      mock.method(Logger.prototype, 'warn', () => undefined);
+      const fetchMock = mock.method(global, 'fetch', async () => {
+        throw new Error('should not be called');
       });
+      prisma.distractorSet.findMany.mock.mockImplementation(async () => []);
+      openAi.responses.create.mock.mockImplementation(() => Promise.reject(new Error('network')));
+
+      await assert.rejects(
+        () => service.llmGenerate({ prompt: 'Translate', schema: 'sentence_translation' }),
+        { name: 'BadGatewayException' },
+      );
+      assert.equal(fetchMock.mock.callCount(), 0);
     });
   });
 });

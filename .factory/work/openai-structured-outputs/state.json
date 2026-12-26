@@ -1,0 +1,139 @@
+{
+  "version": 1,
+  "slug": "openai-structured-outputs",
+  "title": "Replace Ollama with OpenAI using Structured Outputs; default to the cheapest model",
+  "branch": "factory/openai-structured-outputs",
+  "createdAt": "2026-12-26T14:09:02.859Z",
+  "updatedAt": "2026-12-26T14:52:07.016Z",
+  "stage": "done",
+  "stages": {
+    "spec": {
+      "status": "done",
+      "attempts": 1,
+      "feedback": [],
+      "startedAt": "2026-12-26T14:09:02.889Z",
+      "completedAt": "2026-12-26T14:11:54.827Z",
+      "approvedAt": "2026-12-26T14:14:29.253Z",
+      "approvedBy": "user"
+    },
+    "plan": {
+      "status": "done",
+      "attempts": 1,
+      "feedback": [],
+      "startedAt": "2026-12-26T14:16:44.773Z",
+      "completedAt": "2026-12-26T14:23:26.080Z",
+      "approvedAt": "2026-12-26T14:25:02.814Z",
+      "approvedBy": "user"
+    },
+    "build": {
+      "status": "done",
+      "attempts": 1,
+      "feedback": [],
+      "startedAt": "2026-12-26T14:28:43.627Z",
+      "completedAt": "2026-12-26T14:43:31.841Z"
+    },
+    "verify": {
+      "status": "done",
+      "attempts": 1,
+      "feedback": [],
+      "startedAt": "2026-12-26T14:43:38.573Z",
+      "completedAt": "2026-12-26T14:44:01.032Z"
+    },
+    "review": {
+      "status": "done",
+      "attempts": 1,
+      "feedback": [],
+      "startedAt": "2026-12-26T14:44:10.104Z",
+      "completedAt": "2026-12-26T14:48:36.060Z"
+    },
+    "ship": {
+      "status": "done",
+      "attempts": 1,
+      "feedback": [],
+      "startedAt": "2026-12-26T14:48:43.753Z",
+      "completedAt": "2026-12-26T14:52:07.015Z"
+    }
+  },
+  "pr": "https://github.com/VjacheslavZ/cro-api/pull/44",
+  "history": [
+    {
+      "at": "2026-12-26T14:09:02.860Z",
+      "event": "created",
+      "stage": "spec",
+      "note": "Replace Ollama with OpenAI using Structured Outputs; default to the cheapest model"
+    },
+    {
+      "at": "2026-12-26T14:09:02.890Z",
+      "event": "started",
+      "stage": "spec"
+    },
+    {
+      "at": "2026-12-26T14:11:54.828Z",
+      "event": "awaiting_approval",
+      "stage": "spec"
+    },
+    {
+      "at": "2026-12-26T14:14:29.253Z",
+      "event": "approved",
+      "stage": "spec",
+      "note": "user"
+    },
+    {
+      "at": "2026-12-26T14:16:44.774Z",
+      "event": "started",
+      "stage": "plan"
+    },
+    {
+      "at": "2026-12-26T14:23:26.080Z",
+      "event": "awaiting_approval",
+      "stage": "plan"
+    },
+    {
+      "at": "2026-12-26T14:25:02.815Z",
+      "event": "approved",
+      "stage": "plan",
+      "note": "user"
+    },
+    {
+      "at": "2026-12-26T14:28:43.627Z",
+      "event": "started",
+      "stage": "build"
+    },
+    {
+      "at": "2026-12-26T14:43:31.842Z",
+      "event": "completed",
+      "stage": "build"
+    },
+    {
+      "at": "2026-12-26T14:43:38.574Z",
+      "event": "started",
+      "stage": "verify"
+    },
+    {
+      "at": "2026-12-26T14:44:01.033Z",
+      "event": "completed",
+      "stage": "verify"
+    },
+    {
+      "at": "2026-12-26T14:44:10.104Z",
+      "event": "started",
+      "stage": "review"
+    },
+    {
+      "at": "2026-12-26T14:48:36.061Z",
+      "event": "completed",
+      "stage": "review"
+    },
+    {
+      "at": "2026-12-26T14:48:43.753Z",
+      "event": "started",
+      "stage": "ship"
+    },
+    {
+      "at": "2026-12-26T14:52:07.016Z",
+      "event": "completed",
+      "stage": "ship",
+      "note": "https://github.com/VjacheslavZ/cro-api/pull/44"
+    }
+  ]
+}

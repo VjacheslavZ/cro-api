@@ -39,7 +39,7 @@ export function useDistractorRegen(
     try {
       const { data: raw } = await apiClient.post<{ response: string }>('/admin/llm/generate', {
         prompt: `String: "${wordHr}"\n\n${regenPromptRef.current}`,
-        // options: { temperature: 1, top_p: 0.9, repeat_penalty: 1.5 },
+        schema: 'distractor_words',
       });
       const parsed: unknown = JSON.parse(raw.response);
 

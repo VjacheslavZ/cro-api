@@ -1,0 +1,4 @@
+# Local pointer and run outputs; specs, plans and reviews are committed as an audit trail.
+current
+gate-report.json
+work/*/gate-report.json

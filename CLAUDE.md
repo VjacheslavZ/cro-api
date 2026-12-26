@@ -291,3 +291,13 @@ npm run typecheck        # TypeScript — all apps
 npm test                 # Tests — all apps
 npm run format           # Prettier on all files
 ```
+
+<!-- factory:start -->
+## AI Software Factory
+
+This repository uses the AI Software Factory plugin. Feature work goes through a gated pipeline:
+`/factory:run "<idea>"` → spec (human approves) → plan (human approves) → build → verify → review → draft PR (human merges).
+
+- Config and gate commands: `.factory/config.json`. Task artifacts: `.factory/work/<task>/`.
+- Never run `terraform apply/destroy`, cloud delete commands, force pushes or `gh pr merge`: a human does that.
+<!-- factory:end -->
