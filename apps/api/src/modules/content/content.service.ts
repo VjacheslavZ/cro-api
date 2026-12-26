@@ -3,7 +3,7 @@
  * @description Topics and per-type exercise item CRUD, the cached public item
  * reads, Distractor Sets and the admin LLM proxy. Build a Sentence duplicates
  * use the shared key from `build-sentence-text.ts`.
- * @usedBy AdminContentController, ContentController, ProgressService
+ * @usedBy AdminContentController, ContentController, BuildSentenceGenerationService, ProgressService
  */
 import {
   BadGatewayException,

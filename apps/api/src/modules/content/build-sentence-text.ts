@@ -3,7 +3,7 @@
  * @description The one Build a Sentence tokenisation and duplicate-key rule. The
  * duplicate check endpoint, the generation tool, the post-generation check and
  * the batch save all use it, so they cannot disagree about what a duplicate is.
- * @usedBy ContentService
+ * @usedBy ContentService, BuildSentenceGenerationService
  */
 
 const TRAILING_PUNCTUATION = /[.,!?;:]+$/;
