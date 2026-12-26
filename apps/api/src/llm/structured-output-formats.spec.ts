@@ -1,6 +1,13 @@
 import { describe, it } from 'node:test';
 import * as assert from 'node:assert/strict';
 
+import {
+  BUILD_SENTENCE_BATCH_FORMAT,
+  BUILD_SENTENCE_DISTRACTORS_FORMAT,
+  CHECK_SENTENCE_EXISTS_PARAMETERS,
+  batchMaxOutputTokens,
+  buildSentenceInstructions,
+} from '../modules/content/build-sentence-generation.formats';
 import { LLM_PROXY_FORMATS } from '../modules/content/llm-proxy.formats';
 import {
   AI_TRANSLATION_ADMIN_FORMAT,
@@ -12,6 +19,8 @@ const FORMATS: StructuredOutputFormat[] = [
   AI_TRANSLATION_FORMAT,
   AI_TRANSLATION_ADMIN_FORMAT,
   ...Object.values(LLM_PROXY_FORMATS),
+  BUILD_SENTENCE_BATCH_FORMAT,
+  BUILD_SENTENCE_DISTRACTORS_FORMAT,
 ];
 
 // OpenAI strict mode: every object lists all its properties in `required`
@@ -46,4 +55,31 @@ describe('Structured Outputs formats', () => {
       assertStrict(format.schema, format.name);
     });
   }
+
+  it('check_sentence_exists has strict function parameters', () => {
+    assert.equal(CHECK_SENTENCE_EXISTS_PARAMETERS.type, 'object');
+    assertStrict(CHECK_SENTENCE_EXISTS_PARAMETERS, 'check_sentence_exists');
+  });
+
+  it('raises the batch token limit per requested sentence up to 5000', () => {
+    assert.equal(batchMaxOutputTokens(1), 800);
+    assert.equal(batchMaxOutputTokens(20), 4600);
+    assert.equal(batchMaxOutputTokens(100), 5000);
+  });
+
+  it('keeps the server rules, vocabulary and avoid list in the instructions', () => {
+    const text = buildSentenceInstructions({
+      missing: 3,
+      avoid: ['Ja sam student'],
+      vocabulary: ['kuća', 'pas'],
+    });
+    assert.match(text, /exactly 3 item/);
+    assert.match(text, /check_sentence_exists/);
+    assert.match(text, /kuća, pas/);
+    assert.match(text, /- Ja sam student/);
+    assert.match(
+      buildSentenceInstructions({ missing: 1, avoid: [], vocabulary: [] }),
+      /collectionWords is always an empty array/,
+    );
+  });
 });
