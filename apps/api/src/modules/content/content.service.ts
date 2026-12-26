@@ -1,13 +1,17 @@
 import {
+  BadGatewayException,
   ConflictException,
   Injectable,
-  InternalServerErrorException,
   NotFoundException,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import { ExerciseType } from '@cro/shared';
 
 import { PrismaService } from '../../prisma/prisma.service';
+import { LlmNotConfiguredError } from '../../llm/llm.errors';
+import { LlmService } from '../../llm/llm.service';
 import { ContentCacheService } from './content-cache.service';
+import { LLM_PROXY_FORMATS } from './llm-proxy.formats';
 import { CreateTopicDto } from './dto/create-topic.dto';
 import { UpdateTopicDto } from './dto/update-topic.dto';
 import { CreateTypeTheAnswerItemDto } from './dto/create-type-the-answer-item.dto';
@@ -28,6 +32,7 @@ export class ContentService {
   constructor(
     private prisma: PrismaService,
     private cache: ContentCacheService,
+    private llm: LlmService,
   ) {}
 
   // --- Topics ---
@@ -498,7 +503,10 @@ export class ContentService {
   // --- LLM proxy ---
 
   async llmGenerate(dto: LlmGenerateDto): Promise<{ response: string }> {
-    const wordMatch = /^String:\s*"([^"]+)"/.exec(dto.prompt);
+    // Distractors come from a matching distractor set first, without OpenAI
+    // and without an API key.
+    const wordMatch =
+      dto.schema === 'distractor_words' ? /^String:\s*"([^"]+)"/.exec(dto.prompt) : null;
     if (wordMatch) {
       const wordLower = wordMatch[1].toLowerCase();
       const sets = await this.prisma.distractorSet.findMany();
@@ -510,22 +518,15 @@ export class ContentService {
       }
     }
 
-    const ollamaUrl = process.env.OLLAMA_URL ?? 'http://localhost:11434';
-    const ollamaModel = process.env.OLLAMA_MODEL ?? 'translategemma:12b';
-    const res = await fetch(`${ollamaUrl}/api/generate`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        model: dto.model ?? ollamaModel,
-        format: 'json',
-        stream: false,
-        prompt: dto.prompt,
-        options: dto.options ?? { temperature: 1, top_p: 0.9, repeat_penalty: 1.2 },
-      }),
-    });
-    if (!res.ok) {
-      throw new InternalServerErrorException(`LLM error ${res.status}`);
+    try {
+      const parsed = await this.llm.generateJson(dto.prompt, LLM_PROXY_FORMATS[dto.schema]);
+      return { response: JSON.stringify(parsed) };
+    } catch (error) {
+      // HttpExceptions, so Sentry ignores OpenAI outages and a missing key.
+      if (error instanceof LlmNotConfiguredError) {
+        throw new ServiceUnavailableException('LLM is not configured');
+      }
+      throw new BadGatewayException('LLM request failed');
     }
-    return res.json() as Promise<{ response: string }>;
   }
 }

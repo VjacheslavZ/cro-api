@@ -12,7 +12,13 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
-import { ApiTags, ApiBearerAuth, ApiOperation } from '@nestjs/swagger';
+import {
+  ApiTags,
+  ApiBearerAuth,
+  ApiOperation,
+  ApiBadGatewayResponse,
+  ApiServiceUnavailableResponse,
+} from '@nestjs/swagger';
 
 import { AdminGuard } from '../admin-auth/guards/admin.guard';
 import { ContentService } from './content.service';
@@ -244,7 +250,12 @@ export class AdminContentController {
   // --- LLM proxy ---
 
   @Post('llm/generate')
-  @ApiOperation({ summary: 'Proxy a generate request to the local Ollama instance' })
+  @ApiOperation({
+    summary:
+      'Generate JSON with OpenAI Structured Outputs for a fixed schema (sentence_translation | distractor_words)',
+  })
+  @ApiBadGatewayResponse({ description: 'The OpenAI request failed or gave no usable output' })
+  @ApiServiceUnavailableResponse({ description: 'OPENAI_API_KEY is not set' })
   async llmGenerate(@Body() dto: LlmGenerateDto) {
     return this.contentService.llmGenerate(dto);
   }
