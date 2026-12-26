@@ -69,4 +69,38 @@ describe('TypeTheAnswerExercise', () => {
 
     expect(screen.getByText('Incorrect. The correct answer is: kruhovi')).toBeInTheDocument();
   });
+
+  describe('with an answer that contains a separator', () => {
+    const separatorItem = { ...item, answer: 'sam, si' };
+
+    it('does not accept one part of an answer that contains a separator', async () => {
+      const user = userEvent.setup();
+      renderWithProviders(
+        <TypeTheAnswerExercise item={separatorItem} onAnswer={jest.fn()} isLast={false} />,
+      );
+
+      await user.type(screen.getByPlaceholderText('Enter plural form...'), 'sam');
+
+      expect(screen.queryByText('Correct!')).not.toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Check' }));
+      expect(screen.getByText('Incorrect. The correct answer is: sam, si')).toBeInTheDocument();
+    });
+
+    it('hint follows the whole answer', async () => {
+      const user = userEvent.setup();
+      renderWithProviders(
+        <TypeTheAnswerExercise item={separatorItem} onAnswer={jest.fn()} isLast={false} />,
+      );
+
+      const input = screen.getByPlaceholderText('Enter plural form...');
+      await user.type(input, 'sa');
+      await user.click(screen.getByTitle('Hint'));
+
+      expect(input).toHaveValue('sam');
+      expect(screen.queryByText('Correct!')).not.toBeInTheDocument();
+      expect(
+        screen.queryByText('Incorrect. The correct answer is: sam, si'),
+      ).not.toBeInTheDocument();
+    });
+  });
 });
