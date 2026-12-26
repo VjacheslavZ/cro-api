@@ -734,4 +734,176 @@ describe('BuildSentenceGenerationService', () => {
       assert.equal(client.responses.create.mock.callCount(), 0);
     });
   });
+
+  describe('distractors (AC-4)', () => {
+    const PRONOUNS = { name: 'Pronouns', words: ['Ja', 'Ti', 'On', 'Ona', 'Mi', 'Vi', 'Oni'] };
+    const BITI = { name: 'Biti', words: ['sam', 'si', 'je', 'smo', 'ste', 'su'] };
+    const SMALL = { name: 'Small', words: ['dobar', 'dobra', 'dobro'] };
+
+    function createPrismaWithSets(sets: { name: string; words: string[] }[]) {
+      const prisma = createPrisma();
+      prisma.distractorSet.findMany.mock.mockImplementation(async () => sets);
+      return prisma;
+    }
+
+    function callsOf(client: ReturnType<typeof createClient>, format: string) {
+      const calls = client.responses.create.mock.calls as { arguments: [Body, Options] }[];
+      return calls
+        .map((c) => ({ body: c.arguments[0], options: c.arguments[1] }))
+        .filter((c) => c.body.text?.format?.name === format);
+    }
+
+    function distractorAnswer(words: { position: number; distractors: string[] }[]) {
+      return completed(JSON.stringify({ words }));
+    }
+
+    it('makes no distractor call for words whose set has 5 or more others', async () => {
+      const client = createClient(() => batch(item('Ja sam')));
+      const prisma = createPrismaWithSets([PRONOUNS, BITI]);
+      const service = createService(client, prisma);
+
+      const result = await service.generate(TOPIC_ID, { prompt: PROMPT, amount: 1 });
+
+      assert.equal(client.responses.create.mock.callCount(), 1);
+      assert.equal(prisma.distractorSet.findMany.mock.callCount(), 1);
+      const [ja, sam] = result.items[0].words;
+      assert.equal(ja.distractorSetName, 'Pronouns');
+      assert.equal(sam.distractorSetName, 'Biti');
+      for (const word of [ja, sam]) {
+        assert.equal(word.distractors.length, 5);
+        assert.ok(!word.distractors.some((d) => d.toLowerCase() === word.wordHr.toLowerCase()));
+      }
+    });
+
+    it('asks once per item for the words that need suggestions and fills them to 5', async () => {
+      const client = createClient(
+        () => batch(item('Ja vidim psa'), item('Ti imaš mačku')),
+        (body) => {
+          const prompt = body.input[0].content as string;
+          return prompt.includes('psa')
+            ? distractorAnswer([
+                {
+                  position: 1,
+                  distractors: ['vidiš', 'VIDIM', 'vidi', 'vidimo', 'vide', 'vidite'],
+                },
+                { position: 2, distractors: ['pas', 'psu', 'psi', 'pse', 'psom', 'psu'] },
+              ])
+            : distractorAnswer([
+                { position: 1, distractors: ['imam', 'ima', 'imamo', 'imate', 'imaju'] },
+                { position: 2, distractors: ['mačka', 'mačke', 'mački', 'mačkom', 'mačaka'] },
+              ]);
+        },
+      );
+      const service = createService(client, createPrismaWithSets([PRONOUNS]));
+
+      const result = await service.generate(TOPIC_ID, { prompt: PROMPT, amount: 2 });
+
+      const calls = callsOf(client, 'build_sentence_distractors');
+      assert.equal(calls.length, 2);
+      assert.equal(callsOf(client, 'distractor_words').length, 0);
+      for (const call of calls) {
+        assert.equal(call.options?.maxRetries, 0);
+        assert.ok((call.options?.timeout ?? Infinity) <= 15_000);
+        assert.ok(call.options?.signal instanceof AbortSignal);
+        assert.doesNotMatch(call.body.input[0].content, /position 0/);
+      }
+      for (const generated of result.items) {
+        for (const word of generated.words) {
+          assert.equal(word.distractors.length, 5, word.wordHr);
+          const keys = word.distractors.map((d) => d.toLowerCase());
+          assert.equal(new Set(keys).size, 5);
+          assert.ok(!keys.includes(word.wordHr.toLowerCase()));
+          for (const d of word.distractors) assert.ok(word.distractorOptions.includes(d));
+        }
+      }
+      const vidim = result.items[0].words[1];
+      assert.equal(vidim.distractorSetName, null);
+      assert.deepEqual(vidim.distractorOptions, ['vidiš', 'vidi', 'vidimo', 'vide', 'vidite']);
+    });
+
+    it('uses set words first and LLM words for the rest of a small set', async () => {
+      const client = createClient(
+        () => batch(item('On je dobar')),
+        (body) =>
+          body.text.format.name === 'build_sentence_distractors'
+            ? distractorAnswer([
+                { position: 1, distractors: ['sam', 'si', 'smo', 'ste', 'su'] },
+                { position: 2, distractors: ['dobri', 'dobre', 'loš'] },
+              ])
+            : completed('{"words":[]}'),
+      );
+      const service = createService(client, createPrismaWithSets([PRONOUNS, SMALL]));
+
+      const result = await service.generate(TOPIC_ID, { prompt: PROMPT, amount: 1 });
+
+      const dobar = result.items[0].words[2];
+      assert.equal(dobar.distractorSetName, 'Small');
+      assert.deepEqual(dobar.distractors.slice(0, 2).sort(), ['dobra', 'dobro']);
+      assert.deepEqual(dobar.distractors.slice(2), ['dobri', 'dobre', 'loš']);
+    });
+
+    it('makes exactly one distractor_words call for a word still short and returns it short', async () => {
+      const client = createClient(
+        () => batch(item('Ja sam dobar')),
+        (body) =>
+          body.text.format.name === 'build_sentence_distractors'
+            ? distractorAnswer([{ position: 2, distractors: ['loš', 'dobar', 'dobra'] }])
+            : completed('{"words":["dobro","LOŠ"]}'),
+      );
+      const service = createService(client, createPrismaWithSets([PRONOUNS, BITI]));
+
+      const result = await service.generate(TOPIC_ID, { prompt: PROMPT, amount: 1 });
+
+      const extra = callsOf(client, 'distractor_words');
+      assert.equal(extra.length, 1);
+      assert.match(extra[0].body.input[0].content, /^String: "dobar"/);
+      assert.match(extra[0].body.input[0].content, /Do not use: loš, dobra/);
+      assert.equal(extra[0].options?.maxRetries, 0);
+      const dobar = result.items[0].words[2];
+      assert.deepEqual(dobar.distractors, ['loš', 'dobra', 'dobro']);
+    });
+
+    it('still answers when the distractor calls fail', async () => {
+      const logged = silenceLogs();
+      const client = createClient(
+        () => batch(item('Ja sam dobar')),
+        () => Promise.reject(Object.assign(new Error(`upstream ${SECRET_KEY}`), { status: 500 })),
+      );
+      const service = createService(client, createPrismaWithSets([PRONOUNS, BITI]));
+
+      const result = await service.generate(TOPIC_ID, { prompt: PROMPT, amount: 1 });
+
+      assert.equal(result.items.length, 1);
+      assert.deepEqual(result.items[0].words[2].distractors, []);
+      assert.equal(result.items[0].words[0].distractors.length, 5);
+      assert.equal(callsOf(client, 'distractor_words').length, 1);
+      assert.ok(!JSON.stringify(logged).includes(SECRET_KEY));
+    });
+
+    it('skips distractor calls once the deadline has passed', async () => {
+      let n = 0;
+      const client = createClient(
+        (body, options) => {
+          n += 1;
+          // Use up the whole sentence budget, then answer.
+          return new Promise((resolve) => {
+            options?.signal?.addEventListener('abort', () => undefined);
+            setTimeout(() => resolve(batch(item('Ja sam dobar'))), 120);
+          });
+        },
+        () => distractorAnswer([{ position: 2, distractors: ['loš'] }]),
+      );
+      const service = createService(client, createPrismaWithSets([PRONOUNS, BITI]), {
+        deadlineMs: 100,
+        distractorReserveMs: 0,
+        minRoundMs: 1000,
+      });
+
+      const result = await service.generate(TOPIC_ID, { prompt: PROMPT, amount: 1 });
+
+      assert.equal(n, 1);
+      assert.equal(callsOf(client, 'build_sentence_distractors').length, 0);
+      assert.deepEqual(result.items[0].words[2].distractors, []);
+    });
+  });
 });

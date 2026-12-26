@@ -5,7 +5,9 @@
  * conversation with a DB-backed `check_sentence_exists` tool; the server then
  * re-checks every sentence (shape, shared duplicate key, collection words) and
  * asks only for the missing number, at most `maxRounds` times, within a hard
- * request deadline. Nothing is written to the database.
+ * request deadline. Every word then gets exactly 5 distractors when enough
+ * exist: Distractor Set words first, LLM suggestions for the rest. Nothing is
+ * written to the database.
  * @usedBy AdminContentController
  */
 import {
@@ -19,16 +21,31 @@ import {
 
 import { PrismaService } from '../../prisma/prisma.service';
 import { LlmNotConfiguredError, LlmRequestError } from '../../llm/llm.errors';
-import { LlmFunctionTool, LlmService, MAX_TOOL_TURNS } from '../../llm/llm.service';
+import {
+  LlmFunctionTool,
+  LlmService,
+  MAX_TOOL_TURNS,
+  StructuredOutputFormat,
+} from '../../llm/llm.service';
 import { ContentService } from './content.service';
 import { buildSentenceKey, tokenizeBuildSentence } from './build-sentence-text';
 import { shuffleArray } from './shuffle';
+import { LLM_PROXY_FORMATS } from './llm-proxy.formats';
+import {
+  assignDistractors,
+  cleanDistractors,
+  DISTRACTORS_PER_WORD,
+  findDistractorSet,
+} from './build-sentence-distractors';
 import {
   BUILD_SENTENCE_BATCH_FORMAT,
+  BUILD_SENTENCE_DISTRACTORS_FORMAT,
   CHECK_SENTENCE_EXISTS_PARAMETERS,
   CHECK_SENTENCE_EXISTS_TOOL,
   batchMaxOutputTokens,
   buildSentenceInstructions,
+  distractorPrompt,
+  singleWordDistractorPrompt,
 } from './build-sentence-generation.formats';
 import {
   BUILD_SENTENCE_GENERATION_LIMITS,
@@ -288,26 +305,133 @@ export class BuildSentenceGenerationService {
     return items;
   }
 
-  // Filled in by the distractor phase.
+  /**
+   * Gives every word of the accepted sentences its distractors: set words
+   * first, then LLM suggestions from one `build_sentence_distractors` call per
+   * sentence (only for words that need them), then one `distractor_words` call
+   * per word still under 5. Calls run in parallel, at most
+   * `distractorConcurrency` at a time, bound to the request deadline. A failed
+   * or cut call only leaves the word with fewer distractors.
+   */
   private async assignDistractors(
     accepted: AcceptedSentence[],
-    _deadline: number,
+    deadline: number,
   ): Promise<GeneratedBuildSentenceItem[]> {
-    return accepted.map((sentence) => ({
+    if (accepted.length === 0) return [];
+    const sets = await this.prisma.distractorSet.findMany();
+
+    const sentences = accepted.map((sentence) => ({
+      sentence,
       sentenceHr: sentence.words.join(' '),
+      words: sentence.words.map((wordHr, position) => {
+        const set = findDistractorSet(sets, wordHr);
+        return { wordHr, position, set, suggestions: [] as string[] };
+      }),
+    }));
+    const isShort = (word: (typeof sentences)[number]['words'][number]) =>
+      (word.set?.others.length ?? 0) + word.suggestions.length < DISTRACTORS_PER_WORD;
+
+    // One call per sentence for the words its sets do not cover.
+    await mapWithConcurrency(sentences, this.limits.distractorConcurrency, async (entry) => {
+      const needing = entry.words.filter(isShort);
+      if (needing.length === 0) return;
+      const answer = await this.distractorCall(
+        distractorPrompt(entry.sentenceHr, needing),
+        BUILD_SENTENCE_DISTRACTORS_FORMAT,
+        deadline,
+      );
+      const answered = (answer as { words?: unknown } | null)?.words;
+      if (answer !== null && !Array.isArray(answered)) {
+        this.logger.warn(
+          `OpenAI answer for ${BUILD_SENTENCE_DISTRACTORS_FORMAT.name} has the wrong shape`,
+        );
+        return;
+      }
+      for (const suggestion of Array.isArray(answered) ? answered : []) {
+        const { position, distractors } = (suggestion ?? {}) as Record<string, unknown>;
+        const word = needing.find((w) => w.position === position);
+        if (!word || !Array.isArray(distractors)) continue;
+        word.suggestions.push(
+          ...cleanDistractors(word.wordHr, distractors, [
+            ...(word.set?.others ?? []),
+            ...word.suggestions,
+          ]),
+        );
+      }
+    });
+
+    // One extra call per word that is still short.
+    const shortWords = sentences.flatMap((entry) =>
+      entry.words.filter(isShort).map((word) => ({ entry, word })),
+    );
+    await mapWithConcurrency(
+      shortWords,
+      this.limits.distractorConcurrency,
+      async ({ entry, word }) => {
+        const already = [...(word.set?.others ?? []), ...word.suggestions];
+        const answer = await this.distractorCall(
+          singleWordDistractorPrompt(entry.sentenceHr, word.wordHr, already),
+          LLM_PROXY_FORMATS.distractor_words,
+          deadline,
+        );
+        const answered = (answer as { words?: unknown } | null)?.words;
+        if (Array.isArray(answered)) {
+          word.suggestions.push(...cleanDistractors(word.wordHr, answered, already));
+        }
+      },
+    );
+
+    return sentences.map(({ sentence, sentenceHr, words }) => ({
+      sentenceHr,
       translationRu: sentence.translationRu,
       translationUk: sentence.translationUk,
       translationEn: sentence.translationEn,
-      words: sentence.words.map((wordHr, position) => ({
-        wordHr,
-        position,
-        distractors: [],
-        distractorSetName: null,
-        distractorOptions: [],
+      words: words.map((word) => ({
+        wordHr: word.wordHr,
+        position: word.position,
+        ...assignDistractors(word.wordHr, word.set, word.suggestions),
       })),
       collectionWords: sentence.collectionWords,
     }));
   }
+
+  // Returns null when the call fails or there is no time left; LlmService has
+  // already logged the failure without upstream details.
+  private async distractorCall(
+    prompt: string,
+    format: StructuredOutputFormat,
+    deadline: number,
+  ): Promise<unknown> {
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) return null;
+    try {
+      return await this.llm.generateJson(prompt, format, {
+        timeoutMs: Math.min(this.limits.distractorCallTimeoutMs, remaining),
+        maxRetries: 0,
+        signal: AbortSignal.timeout(remaining),
+      });
+    } catch (error) {
+      if (error instanceof LlmRequestError || error instanceof LlmNotConfiguredError) return null;
+      throw error;
+    }
+  }
+}
+
+/** Runs `fn` for every entry with at most `limit` calls in flight. */
+async function mapWithConcurrency<T>(
+  entries: T[],
+  limit: number,
+  fn: (entry: T) => Promise<void>,
+): Promise<void> {
+  let next = 0;
+  const worker = async () => {
+    while (next < entries.length) {
+      const entry = entries[next];
+      next += 1;
+      await fn(entry);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(Math.max(1, limit), entries.length) }, worker));
 }
 
 function isString(value: unknown): value is string {
