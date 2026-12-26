@@ -7,6 +7,7 @@
  */
 import {
   BadGatewayException,
+  BadRequestException,
   ConflictException,
   Injectable,
   NotFoundException,
@@ -33,6 +34,10 @@ import { UpdateFillInBlankItemDto } from './dto/update-fill-in-blank-item.dto';
 import { CreateBuildSentenceItemDto } from './dto/create-build-sentence-item.dto';
 import { UpdateBuildSentenceItemDto } from './dto/update-build-sentence-item.dto';
 import { UpdateBuildSentenceWordDto } from './dto/update-build-sentence-word.dto';
+import {
+  BuildSentenceBatchItemDto,
+  CreateBuildSentenceBatchDto,
+} from './dto/create-build-sentence-batch.dto';
 import { LlmGenerateDto } from './dto/llm-generate.dto';
 import { CreateDistractorSetDto } from './dto/create-distractor-set.dto';
 import { UpdateDistractorSetDto } from './dto/update-distractor-set.dto';
@@ -328,6 +333,71 @@ export class ContentService {
     return item;
   }
 
+  /**
+   * Saves a batch of Build a Sentence items (for example a generated preview)
+   * in one transaction: all items or none. `sortOrder` continues after the
+   * topic's current maximum, in request order.
+   * @param topicId - The topic the items belong to
+   * @param dto - CreateBuildSentenceBatchDto with 1–20 items
+   * @returns The created items with their words ordered by position
+   * @throws NotFoundException for an unknown topic, BadRequestException naming
+   *   the item index for bad positions or distractors, ConflictException with
+   *   `duplicateIndexes` for sentences that already exist or repeat in the batch
+   */
+  async createBuildSentenceItemsBatch(topicId: string, dto: CreateBuildSentenceBatchDto) {
+    await this.getTopicById(topicId);
+    const items = dto.items.map((item, index) => validateBatchItem(item, index));
+
+    const created = await this.prisma.$transaction(async (tx) => {
+      const existing = await this.getBuildSentenceKeys(topicId, tx);
+      const keys = items.map((item) => buildSentenceKey(item.words.map((w) => w.wordHr)));
+      const duplicateIndexes = keys.flatMap((key, index) =>
+        existing.has(key) || keys.some((other, j) => j !== index && other === key) ? [index] : [],
+      );
+      if (duplicateIndexes.length > 0) {
+        throw new ConflictException({
+          statusCode: 409,
+          error: 'Conflict',
+          message: 'Some sentences already exist in this topic or repeat in the batch',
+          duplicateIndexes,
+        });
+      }
+
+      const { _max } = await tx.buildSentenceItem.aggregate({
+        where: { topicId },
+        _max: { sortOrder: true },
+      });
+      const base = _max.sortOrder === null ? 0 : _max.sortOrder + 1;
+
+      const result = [];
+      for (const [index, item] of items.entries()) {
+        result.push(
+          await tx.buildSentenceItem.create({
+            data: {
+              topicId,
+              translationRu: item.translationRu,
+              translationUk: item.translationUk,
+              translationEn: item.translationEn,
+              sortOrder: base + index,
+              words: {
+                create: item.words.map((w) => ({
+                  wordHr: w.wordHr,
+                  position: w.position,
+                  distractors: w.distractors,
+                })),
+              },
+            },
+            include: { words: { orderBy: { position: 'asc' } } },
+          }),
+        );
+      }
+      return result;
+    });
+
+    await this.invalidateItemsCache(topicId, ExerciseType.BUILD_SENTENCE);
+    return created;
+  }
+
   async updateBuildSentenceItem(id: string, dto: UpdateBuildSentenceItemDto) {
     const existing = await this.prisma.buildSentenceItem.findUnique({ where: { id } });
     if (!existing) throw new NotFoundException('Build sentence item not found');
@@ -556,4 +626,28 @@ export class ContentService {
       throw new BadGatewayException('LLM request failed');
     }
   }
+}
+
+/**
+ * Checks the rules the DTO cannot express and returns the item with its words
+ * sorted by position.
+ */
+function validateBatchItem(item: BuildSentenceBatchItemDto, index: number) {
+  const words = [...item.words].sort((a, b) => a.position - b.position);
+  if (words.some((word, position) => word.position !== position)) {
+    throw new BadRequestException(`Item ${index}: word positions must be 0..${words.length - 1}`);
+  }
+  for (const word of words) {
+    const wordKey = word.wordHr.toLowerCase();
+    const distractorKeys = word.distractors.map((d) => d.toLowerCase());
+    if (distractorKeys.includes(wordKey)) {
+      throw new BadRequestException(
+        `Item ${index}: a distractor of "${word.wordHr}" equals the word`,
+      );
+    }
+    if (new Set(distractorKeys).size !== distractorKeys.length) {
+      throw new BadRequestException(`Item ${index}: distractors of "${word.wordHr}" repeat`);
+    }
+  }
+  return { ...item, words };
 }

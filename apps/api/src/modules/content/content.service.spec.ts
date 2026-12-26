@@ -55,6 +55,7 @@ function createMockPrisma() {
       update: mock.fn() as MockFn,
       delete: mock.fn() as MockFn,
       count: mock.fn() as MockFn,
+      aggregate: mock.fn() as MockFn,
     },
     buildSentenceWord: {
       findUnique: mock.fn() as MockFn,
@@ -69,6 +70,7 @@ function createMockPrisma() {
       update: mock.fn() as MockFn,
       delete: mock.fn() as MockFn,
     },
+    $transaction: mock.fn() as MockFn,
   };
 }
 
@@ -891,6 +893,202 @@ describe('ContentService', () => {
             }),
           { name: 'NotFoundException' },
         );
+      });
+    });
+
+    describe('createBuildSentenceItemsBatch', () => {
+      const STORED = [
+        {
+          id: 'bs1',
+          words: [{ wordHr: 'Ja' }, { wordHr: 'sam' }, { wordHr: 'student' }],
+        },
+      ];
+
+      function batchItem(words: string[], extra: Record<string, unknown> = {}) {
+        return {
+          translationRu: 'r',
+          translationUk: 'u',
+          translationEn: 'e',
+          words: words.map((wordHr, position) => ({
+            wordHr,
+            position,
+            distractors: ['d1', 'd2', 'd3', 'd4', 'd5'],
+          })),
+          ...extra,
+        };
+      }
+
+      function setUp(maxSortOrder: number | null) {
+        prisma.exerciseTopic.findUnique.mock.mockImplementation(async () => ({
+          ...baseTopic,
+          topicTypes: [],
+        }));
+        prisma.buildSentenceItem.findMany.mock.mockImplementation(async () => STORED);
+        prisma.buildSentenceItem.aggregate.mock.mockImplementation(async () => ({
+          _max: { sortOrder: maxSortOrder },
+        }));
+        let n = 0;
+        prisma.buildSentenceItem.create.mock.mockImplementation(
+          async (args: { data: { words: { create: { position: number }[] } } }) => {
+            n += 1;
+            return {
+              id: `new${n}`,
+              ...args.data,
+              words: [...args.data.words.create].sort((a, b) => a.position - b.position),
+            };
+          },
+        );
+        prisma.$transaction.mock.mockImplementation(async (fn: (tx: unknown) => unknown) =>
+          fn(prisma),
+        );
+      }
+
+      it('should create all items in one transaction with sortOrder after the maximum', async () => {
+        setUp(4);
+        const unordered = batchItem(['Ti', 'si', 'dobar']);
+        unordered.words.reverse();
+
+        const result = await service.createBuildSentenceItemsBatch('topic1', {
+          items: [unordered, batchItem(['On', 'je', 'tu'])],
+        });
+
+        assert.equal(prisma.$transaction.mock.callCount(), 1);
+        assert.equal(prisma.buildSentenceItem.create.mock.callCount(), 2);
+        const sortOrders = prisma.buildSentenceItem.create.mock.calls.map(
+          (c: { arguments: [{ data: { sortOrder: number } }] }) => c.arguments[0].data.sortOrder,
+        );
+        assert.deepEqual(sortOrders, [5, 6]);
+        const firstArgs = prisma.buildSentenceItem.create.mock.calls[0].arguments[0];
+        assert.equal(firstArgs.data.topicId, 'topic1');
+        assert.deepEqual(firstArgs.include, { words: { orderBy: { position: 'asc' } } });
+        assert.deepEqual(
+          firstArgs.data.words.create.map((w: { wordHr: string }) => w.wordHr),
+          ['Ti', 'si', 'dobar'],
+        );
+        assert.deepEqual(prisma.buildSentenceItem.aggregate.mock.calls[0].arguments[0], {
+          where: { topicId: 'topic1' },
+          _max: { sortOrder: true },
+        });
+        assert.equal(result.length, 2);
+        assert.deepEqual(
+          result[0].words.map((w: { position: number }) => w.position),
+          [0, 1, 2],
+        );
+        assert.deepEqual(
+          cache.invalidate.mock.calls.map((c: { arguments: unknown[] }) => c.arguments[0]),
+          ['content:topic:topic1:items:BUILD_SENTENCE'],
+        );
+      });
+
+      it('should start at sortOrder 0 for an empty topic', async () => {
+        setUp(null);
+
+        await service.createBuildSentenceItemsBatch('topic1', {
+          items: [batchItem(['Ti', 'si']), batchItem(['On', 'je'])],
+        });
+
+        const sortOrders = prisma.buildSentenceItem.create.mock.calls.map(
+          (c: { arguments: [{ data: { sortOrder: number } }] }) => c.arguments[0].data.sortOrder,
+        );
+        assert.deepEqual(sortOrders, [0, 1]);
+      });
+
+      it('should answer 409 with the index of an existing sentence and write nothing', async () => {
+        setUp(4);
+
+        await assert.rejects(
+          service.createBuildSentenceItemsBatch('topic1', {
+            items: [batchItem(['Ti', 'si']), batchItem(['ja', 'SAM', 'student'])],
+          }),
+          (error: { name: string; getResponse: () => { duplicateIndexes: number[] } }) => {
+            assert.equal(error.name, 'ConflictException');
+            assert.deepEqual(error.getResponse().duplicateIndexes, [1]);
+            return true;
+          },
+        );
+        assert.equal(prisma.buildSentenceItem.create.mock.callCount(), 0);
+        assert.equal(cache.invalidate.mock.callCount(), 0);
+      });
+
+      it('should answer 409 with both indexes of an in-batch pair', async () => {
+        setUp(4);
+
+        await assert.rejects(
+          service.createBuildSentenceItemsBatch('topic1', {
+            items: [batchItem(['Ti', 'si']), batchItem(['On', 'je']), batchItem(['ti', 'SI'])],
+          }),
+          (error: { getResponse: () => { duplicateIndexes: number[] } }) => {
+            assert.deepEqual(error.getResponse().duplicateIndexes, [0, 2]);
+            return true;
+          },
+        );
+        assert.equal(prisma.buildSentenceItem.create.mock.callCount(), 0);
+      });
+
+      const INVALID: [string, ReturnType<typeof batchItem>][] = [
+        [
+          'positions that are not 0..n-1',
+          {
+            ...batchItem(['Ti', 'si']),
+            words: [
+              { wordHr: 'Ti', position: 0, distractors: ['a', 'b', 'c', 'd', 'e'] },
+              { wordHr: 'si', position: 2, distractors: ['a', 'b', 'c', 'd', 'e'] },
+            ],
+          },
+        ],
+        [
+          'a repeated position',
+          {
+            ...batchItem(['Ti', 'si']),
+            words: [
+              { wordHr: 'Ti', position: 0, distractors: ['a', 'b', 'c', 'd', 'e'] },
+              { wordHr: 'si', position: 0, distractors: ['a', 'b', 'c', 'd', 'e'] },
+            ],
+          },
+        ],
+        [
+          'a distractor equal to its word',
+          {
+            ...batchItem(['Ti']),
+            words: [{ wordHr: 'Ti', position: 0, distractors: ['ti', 'b', 'c', 'd', 'e'] }],
+          },
+        ],
+        [
+          'a repeated distractor',
+          {
+            ...batchItem(['Ti']),
+            words: [{ wordHr: 'Ti', position: 0, distractors: ['On', 'on', 'c', 'd', 'e'] }],
+          },
+        ],
+      ];
+
+      for (const [label, invalidItem] of INVALID) {
+        it(`should answer 400 for ${label} without a transaction`, async () => {
+          setUp(4);
+
+          await assert.rejects(
+            service.createBuildSentenceItemsBatch('topic1', {
+              items: [batchItem(['On', 'je']), invalidItem],
+            }),
+            (error: { name: string; message: string }) => {
+              assert.equal(error.name, 'BadRequestException');
+              assert.match(error.message, /Item 1/);
+              return true;
+            },
+          );
+          assert.equal(prisma.$transaction.mock.callCount(), 0);
+        });
+      }
+
+      it('should answer 404 for an unknown topic', async () => {
+        setUp(4);
+        prisma.exerciseTopic.findUnique.mock.mockImplementation(async () => null);
+
+        await assert.rejects(
+          service.createBuildSentenceItemsBatch('missing', { items: [batchItem(['Ti'])] }),
+          { name: 'NotFoundException' },
+        );
+        assert.equal(prisma.$transaction.mock.callCount(), 0);
       });
     });
 

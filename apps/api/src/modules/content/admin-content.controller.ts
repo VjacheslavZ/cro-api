@@ -18,6 +18,8 @@ import {
   ApiOperation,
   ApiBadGatewayResponse,
   ApiBadRequestResponse,
+  ApiConflictResponse,
+  ApiCreatedResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiServiceUnavailableResponse,
@@ -40,6 +42,7 @@ import { UpdateFillInBlankItemDto } from './dto/update-fill-in-blank-item.dto';
 import { CreateBuildSentenceItemDto } from './dto/create-build-sentence-item.dto';
 import { UpdateBuildSentenceItemDto } from './dto/update-build-sentence-item.dto';
 import { UpdateBuildSentenceWordDto } from './dto/update-build-sentence-word.dto';
+import { CreateBuildSentenceBatchDto } from './dto/create-build-sentence-batch.dto';
 import {
   GenerateBuildSentenceItemsDto,
   GenerateBuildSentenceItemsResponseDto,
@@ -219,6 +222,29 @@ export class AdminContentController {
     @Body() dto: GenerateBuildSentenceItemsDto,
   ): Promise<GenerateBuildSentenceItemsResponseDto> {
     return this.generationService.generate(topicId, dto);
+  }
+
+  @Post('topics/:topicId/build-sentence-items/batch')
+  @ApiOperation({
+    summary: 'Save several Build Sentence items in one transaction (all or none)',
+    description:
+      'Items get sortOrder after the topic maximum, in request order. Works without an OpenAI key.',
+  })
+  @ApiCreatedResponse({ description: 'The created items with their words ordered by position' })
+  @ApiBadRequestResponse({
+    description:
+      'Invalid body: empty translations, no words, positions not 0..n-1, not exactly 5 distractors, a distractor equal to its word or repeated, more than 20 items',
+  })
+  @ApiNotFoundResponse({ description: 'Topic not found' })
+  @ApiConflictResponse({
+    description:
+      'A sentence already exists in the topic or repeats in the batch; `duplicateIndexes` lists the item indexes',
+  })
+  async createBuildSentenceItemsBatch(
+    @Param('topicId', ParseUUIDPipe) topicId: string,
+    @Body() dto: CreateBuildSentenceBatchDto,
+  ) {
+    return this.contentService.createBuildSentenceItemsBatch(topicId, dto);
   }
 
   @Post('build-sentence-items')
