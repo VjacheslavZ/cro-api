@@ -4,8 +4,8 @@
   "title": "Dictionary practice: accept any one of several comma-separated translation variants as a correct answer",
   "branch": "factory/accept-any-translation-variant",
   "createdAt": "2026-12-26T20:57:07.100Z",
-  "updatedAt": "2026-12-26T21:18:31.705Z",
-  "stage": "ship",
+  "updatedAt": "2026-12-26T21:36:01.737Z",
+  "stage": "done",
   "stages": {
     "spec": {
       "status": "done",
@@ -52,13 +52,14 @@
       "completedAt": "2026-12-26T21:18:24.831Z"
     },
     "ship": {
-      "status": "in_progress",
+      "status": "done",
       "attempts": 1,
       "feedback": [],
-      "startedAt": "2026-12-26T21:18:31.705Z"
+      "startedAt": "2026-12-26T21:18:31.705Z",
+      "completedAt": "2026-12-26T21:36:01.736Z"
     }
   },
-  "pr": null,
+  "pr": "https://github.com/VjacheslavZ/cro-api/pull/47",
   "history": [
     {
       "at": "2026-12-26T20:57:07.101Z",
@@ -149,6 +150,12 @@
       "at": "2026-12-26T21:18:31.705Z",
       "event": "started",
       "stage": "ship"
+    },
+    {
+      "at": "2026-12-26T21:36:01.737Z",
+      "event": "completed",
+      "stage": "ship",
+      "note": "https://github.com/VjacheslavZ/cro-api/pull/47"
     }
   ],
   "baseRef": "origin/staging"
