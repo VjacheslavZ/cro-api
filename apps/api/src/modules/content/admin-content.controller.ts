@@ -17,11 +17,17 @@ import {
   ApiBearerAuth,
   ApiOperation,
   ApiBadGatewayResponse,
+  ApiBadRequestResponse,
+  ApiNotFoundResponse,
+  ApiOkResponse,
   ApiServiceUnavailableResponse,
+  ApiTooManyRequestsResponse,
 } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 
 import { AdminGuard } from '../admin-auth/guards/admin.guard';
 import { ContentService } from './content.service';
+import { BuildSentenceGenerationService } from './build-sentence-generation.service';
 import { CreateTopicDto } from './dto/create-topic.dto';
 import { UpdateTopicDto } from './dto/update-topic.dto';
 import { UpdateTopicTypesDto } from './dto/update-topic-types.dto';
@@ -34,6 +40,10 @@ import { UpdateFillInBlankItemDto } from './dto/update-fill-in-blank-item.dto';
 import { CreateBuildSentenceItemDto } from './dto/create-build-sentence-item.dto';
 import { UpdateBuildSentenceItemDto } from './dto/update-build-sentence-item.dto';
 import { UpdateBuildSentenceWordDto } from './dto/update-build-sentence-word.dto';
+import {
+  GenerateBuildSentenceItemsDto,
+  GenerateBuildSentenceItemsResponseDto,
+} from './dto/generate-build-sentence-items.dto';
 import { LlmGenerateDto } from './dto/llm-generate.dto';
 import { CreateDistractorSetDto } from './dto/create-distractor-set.dto';
 import { UpdateDistractorSetDto } from './dto/update-distractor-set.dto';
@@ -43,7 +53,10 @@ import { UpdateDistractorSetDto } from './dto/update-distractor-set.dto';
 @UseGuards(AdminGuard)
 @ApiBearerAuth()
 export class AdminContentController {
-  constructor(private contentService: ContentService) {}
+  constructor(
+    private contentService: ContentService,
+    private generationService: BuildSentenceGenerationService,
+  ) {}
 
   // --- Topics ---
 
@@ -184,6 +197,28 @@ export class AdminContentController {
     @Query('excludeId') excludeId?: string,
   ) {
     return this.contentService.checkBuildSentenceDuplicate(topicId, sentence, excludeId);
+  }
+
+  // Each call costs OpenAI tokens, so the limit is far below the global one.
+  @Post('topics/:topicId/build-sentence-items/generate')
+  @HttpCode(HttpStatus.OK)
+  @Throttle({ default: { ttl: 60_000, limit: 10 } })
+  @ApiOperation({
+    summary: 'Generate a preview batch of Build Sentence items with OpenAI (nothing is saved)',
+    description:
+      'Returns up to `amount` new sentences with RU/UK/EN translations, the collection words they use and up to 5 distractors per word (Distractor Set words first). Duplicates of topic items, `excludeSentences` and each other are left out; what is missing is counted in `shortfall`. At most 10 requests per minute.',
+  })
+  @ApiOkResponse({ type: GenerateBuildSentenceItemsResponseDto })
+  @ApiBadRequestResponse({ description: 'Invalid body or an unknown or non-admin collection' })
+  @ApiNotFoundResponse({ description: 'Topic not found' })
+  @ApiTooManyRequestsResponse({ description: 'More than 10 requests in a minute' })
+  @ApiBadGatewayResponse({ description: 'The OpenAI request failed or gave no usable output' })
+  @ApiServiceUnavailableResponse({ description: 'OPENAI_API_KEY is not set' })
+  async generateBuildSentenceItems(
+    @Param('topicId', ParseUUIDPipe) topicId: string,
+    @Body() dto: GenerateBuildSentenceItemsDto,
+  ): Promise<GenerateBuildSentenceItemsResponseDto> {
+    return this.generationService.generate(topicId, dto);
   }
 
   @Post('build-sentence-items')
