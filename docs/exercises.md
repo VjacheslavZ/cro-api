@@ -7,7 +7,7 @@ Each exercise type lives in a self-contained folder under `apps/web/src/features
 | Component | Callback | When it fires |
 |-----------|----------|---------------|
 | `LetterPickExercise` | `onAnswer(answer)` | Once, on "Next" button click after the word is fully assembled |
-| `TextInputExercise` | `onAnswer(answer)` | Once, after the user submits and sees the result |
+| `TextInputExercise` | `onAnswer(answer)` | Once, after the user submits and sees the result. Optional `acceptVariants` also accepts any one variant of the answer — see [Typed word answers](#typed-word-answers-translation-variants) |
 | `MatchingExercise` | `onComplete(answers[])` | Once, when all word–translation pairs are matched |
 | `BuildSentenceExercise` | `onAnswer(answer)` | Once, only on correct assembly (auto-fires after 1.5 s); incorrect resets to retry — `onAnswer` is never called with `isCorrect: false` |
 | `DictionaryReviewExercise` | `onAnswer({ wordId, rating })` | Once per card, after the user taps to reveal the translation and picks one of 4 rating buttons (Again/Hard/Good/Easy). Does **not** use the `itemId`/`givenAnswer`/`isCorrect` shape — emits the raw FSRS `rating` directly since the caller needs it for the finish-session request, not just a boolean. `revealed` state is controlled by the parent (`DictionaryReviewPage`) so it can reset between cards. |
@@ -28,6 +28,20 @@ A mobile browser closes the keyboard when the focused input is disabled or leave
 - turns off keyboard suggestions, autocorrect and auto-capitalization (they would give the answer away).
 
 Parking works only while the page has called `useKeyboardKeeper(enabled)` (`SessionPage`, `DictionaryPracticePage`, `LearnWordsSessionPage`, each enabled only for typed exercise types). Disarming — page unmount or a switch to a non-typed step such as matching — closes a parked keyboard; an unclaimed park is released after 5 s. The keyboard cannot be opened without a tap on iOS, so the first typed item after a non-typed step (step 1 letter-pick → step 2) still needs a tap on the input there; Android Chrome opens it from `autoFocus`.
+
+### Typed word answers: translation variants
+
+A dictionary word's translation (or its Croatian side) often holds several meanings in one string, for example «в настоящее время, сейчас». `TextInputExercise` takes an optional `acceptVariants` prop (default `false`). Only `DictionaryPracticePage` and `LearnWordsSessionPage` pass it, in both typed directions (word-to-translate and translate-to-word).
+
+With `acceptVariants`:
+
+- The answer is split into variants on `,`, `;` and `/` (`splitAnswerVariants` in `src/shared/lib/content-utils.ts`); each variant is trimmed and empty variants are ignored («сейчас, , теперь» → «сейчас», «теперь»). Parentheses get no special handling.
+- The input counts as correct when, after `normalizeAnswer` (trim + lowercase + NFC), it equals one variant or the whole original string (`isAnswerAccepted`). There is no fuzzy matching: a partial variant, a typo or a reordered combination («теперь сейчас») is incorrect.
+- The auto-check while typing fires on the first matching variant. When one variant is the start of another («сей, сейчас»), typing «сейчас» is already accepted at «сей», and `givenAnswer` is «сей».
+- The hint (`getHintInput`) extends the variant with the longest case-insensitive matching prefix; on a tie the earlier variant wins, so with no match it starts the first variant. A hint that completes a variant auto-checks the answer as incorrect, as any hint use does.
+- After a correct answer with more than one variant, the pages show `dictionary.practice.correctAllMeanings` ("Correct! All meanings: …") with the full original string; a single-variant answer keeps `dictionary.practice.correct`. The incorrect message still shows the full original string.
+
+The grammar exercises (`TypeTheAnswerExercise`, `FillInBlankExercise`) do not pass the prop and keep exact whole-answer matching; their hint follows the whole answer. There is no server-side check: the API still takes `isCorrect` from the client.
 
 ---
 
