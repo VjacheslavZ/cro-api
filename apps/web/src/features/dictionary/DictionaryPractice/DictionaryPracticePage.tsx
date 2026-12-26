@@ -8,6 +8,7 @@ import { ErrorAlert } from '@/components/ErrorAlert';
 import { PageContainer } from '@/components/PageContainer';
 import { Button } from '@/components/ui/button';
 import { useKeyboardKeeper } from '@/shared/hooks/useKeyboardKeeper.ts';
+import { splitAnswerVariants } from '@/shared/lib/content-utils.ts';
 
 import { useAppDispatch } from '../../../store';
 import { useFinishDictionaryPractice } from '../../../api/dictionary.ts';
@@ -31,6 +32,9 @@ import { StopExerciseDialog } from '../../exercises/StopExerciseDialog';
  * - `translate-to-word` — show translation, type Croatian word
  * - `letter-pick` — assemble the Croatian word from shuffled letters
  * - `matching` — match all pairs at once (MatchingExercise, bulk completion)
+ *
+ * In the two typed directions any one variant of the answer (split on `,` `;` `/`) is accepted
+ * (`acceptVariants`); after a correct answer a multi-variant answer is shown in full.
  *
  * A "Stop" button opens a confirmation dialog before abandoning the session.
  *
@@ -181,6 +185,10 @@ export function DictionaryPracticePage() {
   const placeholder = reverseDirection
     ? t('dictionary.practice.translatePlaceholder')
     : t('dictionary.practice.placeholder');
+  const correctMessage =
+    splitAnswerVariants(correctAnswer).length > 1
+      ? t('dictionary.practice.correctAllMeanings', { answer: correctAnswer })
+      : t('dictionary.practice.correct');
 
   return (
     <PageContainer size="sm" className="py-8">
@@ -203,6 +211,7 @@ export function DictionaryPracticePage() {
           key={currentItem.wordId}
           itemId={currentItem.wordId}
           correctAnswer={correctAnswer}
+          acceptVariants
           placeholder={placeholder}
           wordToSpeak={currentItem.wordHr}
           progress={{ currentIndex, total: items.length, onStop: () => setStopDialogOpen(true) }}
@@ -212,7 +221,7 @@ export function DictionaryPracticePage() {
               <p className="mt-2 text-2xl">{prompt}</p>
             </div>
           }
-          correctMessage={t('dictionary.practice.correct')}
+          correctMessage={correctMessage}
           incorrectMessage={t('dictionary.practice.incorrect', {
             answer: correctAnswer,
           })}
