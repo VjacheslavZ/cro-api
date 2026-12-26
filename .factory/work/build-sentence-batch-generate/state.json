@@ -4,8 +4,8 @@
   "title": "Admin: batch-generate Build a Sentence items with an LLM (amount, dictionary collections, distractor sets, duplicate check via tools, preview before saving)",
   "branch": "factory/build-sentence-batch-generate",
   "createdAt": "2026-12-26T15:37:08.818Z",
-  "updatedAt": "2026-12-26T16:45:22.880Z",
-  "stage": "ship",
+  "updatedAt": "2026-12-26T16:49:50.921Z",
+  "stage": "done",
   "stages": {
     "spec": {
       "status": "done",
@@ -47,13 +47,14 @@
       "completedAt": "2026-12-26T16:45:22.853Z"
     },
     "ship": {
-      "status": "in_progress",
+      "status": "done",
       "attempts": 1,
       "feedback": [],
-      "startedAt": "2026-12-26T16:45:22.880Z"
+      "startedAt": "2026-12-26T16:45:22.880Z",
+      "completedAt": "2026-12-26T16:49:50.920Z"
     }
   },
-  "pr": null,
+  "pr": "https://github.com/VjacheslavZ/cro-api/pull/45",
   "history": [
     {
       "at": "2026-12-26T15:37:08.818Z",
@@ -133,6 +134,12 @@
       "at": "2026-12-26T16:45:22.880Z",
       "event": "started",
       "stage": "ship"
+    },
+    {
+      "at": "2026-12-26T16:49:50.921Z",
+      "event": "completed",
+      "stage": "ship",
+      "note": "https://github.com/VjacheslavZ/cro-api/pull/45"
     }
   ],
   "baseRef": "origin/staging"

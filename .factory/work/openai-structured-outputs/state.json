@@ -4,8 +4,8 @@
   "title": "Replace Ollama with OpenAI using Structured Outputs; default to the cheapest model",
   "branch": "factory/openai-structured-outputs",
   "createdAt": "2026-12-26T14:09:02.859Z",
-  "updatedAt": "2026-12-26T14:48:43.753Z",
-  "stage": "ship",
+  "updatedAt": "2026-12-26T14:52:07.016Z",
+  "stage": "done",
   "stages": {
     "spec": {
       "status": "done",
@@ -47,13 +47,14 @@
       "completedAt": "2026-12-26T14:48:36.060Z"
     },
     "ship": {
-      "status": "in_progress",
+      "status": "done",
       "attempts": 1,
       "feedback": [],
-      "startedAt": "2026-12-26T14:48:43.753Z"
+      "startedAt": "2026-12-26T14:48:43.753Z",
+      "completedAt": "2026-12-26T14:52:07.015Z"
     }
   },
-  "pr": null,
+  "pr": "https://github.com/VjacheslavZ/cro-api/pull/44",
   "history": [
     {
       "at": "2026-12-26T14:09:02.860Z",
@@ -127,6 +128,12 @@
       "at": "2026-12-26T14:48:43.753Z",
       "event": "started",
       "stage": "ship"
+    },
+    {
+      "at": "2026-12-26T14:52:07.016Z",
+      "event": "completed",
+      "stage": "ship",
+      "note": "https://github.com/VjacheslavZ/cro-api/pull/44"
     }
   ]
 }
