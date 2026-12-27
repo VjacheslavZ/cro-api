@@ -3,8 +3,12 @@
  * @description Letter-pick exercise: shows a translation and a shuffled pool of letter tiles.
  * User taps or types letters to reconstruct the Croatian word in order.
  * Using a hint counts as an error. Keyboard support: typing a character picks the matching tile.
- * Speaks the word on completion. isCorrect = true only if completed with no errors and no hint.
- * @usedBy LearnWordsSessionPage
+ * While the item is incomplete, Space types a space and never scrolls the page or activates the
+ * focused button (both the keydown and its paired keyup default are prevented); after completion
+ * Space keeps its native behaviour. Each wrong pick (click or key) plays `error.mp3`, regardless
+ * of the speech setting. Speaks the word on completion. isCorrect = true only if completed with
+ * no errors and no hint.
+ * @usedBy LearnWordsSessionPage, DictionaryPracticePage
  */
 import { useState, useEffect, useRef, useEffectEvent } from 'react';
 import { useTranslation } from 'react-i18next';
