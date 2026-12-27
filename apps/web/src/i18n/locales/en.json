@@ -218,6 +218,13 @@
       "resetAndStart": "Reset & Start Again",
       "back": "Back"
     },
+    "cycleProgress": {
+      "percent": "{{percent}}%",
+      "count": "{{done}} / {{total}}",
+      "valueText": "{{percent}}%, {{done}} of {{total}} done",
+      "typeLabel": "Progress: {{type}}",
+      "topicLabel": "Topic progress: {{topic}}"
+    },
     "rules": {
       "show": "Show Rules",
       "title": "Rules"

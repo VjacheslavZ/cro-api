@@ -169,6 +169,20 @@ describe('ContentService', () => {
       assert.equal(cache.set.mock.callCount(), 1);
     });
 
+    it('should keep per-user progress fields out of the shared content:topics cache', async () => {
+      prisma.exerciseTopic.findMany.mock.mockImplementation(async () => [
+        { ...baseTopic, topicTypes: [{ exerciseType: ExerciseType.FLASHCARDS }] },
+      ]);
+
+      const result = (await service.getActiveTopics()) as Array<Record<string, unknown>>;
+
+      for (const field of ['done', 'total', 'percent']) {
+        assert.equal(field in result[0], false, `unexpected ${field}`);
+      }
+      assert.deepEqual(result[0].exerciseTypes, [ExerciseType.FLASHCARDS]);
+      assert.equal(cache.set.mock.calls[0].arguments[0], 'content:topics');
+    });
+
     it('should return an empty array when there are no active topics', async () => {
       prisma.exerciseTopic.findMany.mock.mockImplementation(async () => []);
 

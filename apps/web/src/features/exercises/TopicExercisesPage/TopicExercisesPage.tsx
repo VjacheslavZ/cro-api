@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, useEffectEvent } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
-import type { ExerciseTopic } from '@cro/shared';
+import type { ExerciseTopic, ExerciseType, ExerciseTypeProgress } from '@cro/shared';
 import { ArrowLeftIcon } from 'lucide-react';
 
 import { ErrorAlert } from '@/components/ErrorAlert';
@@ -11,7 +11,7 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useAppSelector } from '@/store';
 import { apiClient } from '@/api/client.ts';
-import { useCreateSession } from '@/api/exercises.ts';
+import { useCreateSession, useTopicGrammarProgress } from '@/api/exercises.ts';
 import type { CreateSessionResponse } from '@/api/exercises.ts';
 import { getLocalizedName, getRulesHtml } from '@/shared/lib/content-utils.ts';
 
@@ -22,6 +22,8 @@ import { ExerciseTypeList } from './ExerciseTypeList.tsx';
  * Renders exercise type cards for a topic and handles session creation.
  * On `cycleExhausted` response, shows CycleResetDialog instead of navigating.
  * Uses `autoStarted` ref to prevent double-firing in React 18 StrictMode.
+ * Current-cycle progress per type comes from a separate query; while it loads or if it
+ * fails, the cards simply render without progress.
  */
 export function TopicExercisesPage() {
   const { t } = useTranslation();
@@ -44,6 +46,11 @@ export function TopicExercisesPage() {
     },
     enabled: !!topicId,
   });
+
+  const { data: topicProgress } = useTopicGrammarProgress(topicId);
+  const progressByType = Object.fromEntries(
+    (topicProgress?.exerciseTypes ?? []).map((entry) => [entry.exerciseType, entry]),
+  ) as Partial<Record<ExerciseType, ExerciseTypeProgress>>;
 
   const [cycleResetInfo, setCycleResetInfo] = useState<{
     topicId: string;
@@ -139,6 +146,7 @@ export function TopicExercisesPage() {
           isPending={createSession.isPending}
           isError={createSession.isError}
           onStart={handleStartExercise}
+          progressByType={progressByType}
         />
 
         <CycleResetDialog

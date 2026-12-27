@@ -116,8 +116,10 @@ Always use these exact keys — never invent variants:
 | `['collection-preview', collectionId]` | `useCollectionPreview` | Words in a specific collection |
 | `['translation-suggestions', word]` | `useTranslationSuggestions` | Shared translation pool |
 | `['dictionary-practice', sessionId]` | `useDictionaryPractice` | Dictionary practice session |
+| `['grammar-progress']` | `useGrammarProgress` | Current-cycle progress of every active grammar topic (current user) |
+| `['grammar-progress', topicId]` | `useTopicGrammarProgress` | Current-cycle progress of one grammar topic, per exercise type |
 
-**Invalidation rule**: when a word is added, updated, or deleted always invalidate `['dictionary-words']` (partial match covers all param variants). When a collection is created, updated, or deleted invalidate `['dictionary-collections']`.
+**Invalidation rule**: when a word is added, updated, or deleted always invalidate `['dictionary-words']` (partial match covers all param variants). When a collection is created, updated, or deleted invalidate `['dictionary-collections']`. When a grammar session is finished (`useFinishSession`) or a cycle is reset (`useResetCycle`) invalidate `['grammar-progress']` (partial match covers every per-topic key).
 
 ---
 
@@ -129,7 +131,7 @@ One file per domain in `src/api/`:
 |------|------|
 | `auth.ts` | `fetchMe` thunk (Redux), login/logout — not TanStack Query |
 | `content.ts` | `useTopics`, `useTopic`, `useTopicItems` |
-| `exercises.ts` | `useCreateSession`, `useFinishSession`, `useSession` |
+| `exercises.ts` | `useCreateSession`, `useFinishSession`, `useResetCycle`, `useGrammarProgress`, `useTopicGrammarProgress` |
 | `dictionary.ts` | All dictionary words, collections, practice, suggestions |
 
 **Don't** put hooks in component files — all server-state hooks belong in `src/api/`.

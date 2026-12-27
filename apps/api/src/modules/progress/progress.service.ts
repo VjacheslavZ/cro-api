@@ -1,8 +1,14 @@
-import { Injectable } from '@nestjs/common';
-import { ExerciseType } from '@cro/shared';
+import { Injectable, NotFoundException } from '@nestjs/common';
+import { ExerciseType, TopicProgress } from '@cro/shared';
+import { Prisma } from '@prisma/client';
 
 import { PrismaService } from '../../prisma/prisma.service';
 import { ContentService } from '../content/content.service';
+import { buildTopicProgress, ExerciseTypeCountRow } from './grammar-progress';
+
+interface TopicTypeCountRow extends ExerciseTypeCountRow {
+  topicId: string;
+}
 
 @Injectable()
 export class ProgressService {
@@ -117,5 +123,78 @@ export class ProgressService {
         },
       });
     }
+  }
+
+  /**
+   * Cycle progress of the user for every active topic, in `sortOrder` like `GET /content/topics`.
+   * Read-only; always two DB queries regardless of the number of topics or items.
+   */
+  async getAllTopicProgress(userId: string): Promise<TopicProgress[]> {
+    const topics = await this.prisma.exerciseTopic.findMany({
+      where: { isActive: true },
+      orderBy: { sortOrder: 'asc' },
+      select: { id: true },
+    });
+    const rows = await this.countProgressRows(userId);
+
+    const rowsByTopic = new Map<string, ExerciseTypeCountRow[]>();
+    for (const { topicId, ...row } of rows) {
+      const list = rowsByTopic.get(topicId) ?? [];
+      list.push(row);
+      rowsByTopic.set(topicId, list);
+    }
+
+    return topics.map(({ id }) => buildTopicProgress(id, rowsByTopic.get(id) ?? []));
+  }
+
+  /**
+   * Cycle progress of the user for one active topic.
+   * @throws NotFoundException when the topic does not exist or is inactive.
+   */
+  async getTopicProgress(userId: string, topicId: string): Promise<TopicProgress> {
+    const topic = await this.prisma.exerciseTopic.findFirst({
+      where: { id: topicId, isActive: true },
+      select: { id: true },
+    });
+    if (!topic) throw new NotFoundException('Topic not found');
+
+    const rows = await this.countProgressRows(userId, topic.id);
+    return buildTopicProgress(
+      topic.id,
+      rows.map(({ topicId: _topicId, ...row }) => row),
+    );
+  }
+
+  /**
+   * Counts, per active topic and enabled exercise type, the items that exist now (`total`)
+   * and those of them the user has seen in the current cycle (`done`).
+   *
+   * Raw SQL because `UserExerciseProgress.itemId` has no foreign key to the four item tables:
+   * only a join against the items that still exist (and still belong to the topic) can ignore
+   * orphaned progress rows, and the Prisma query builder cannot express that join without
+   * loading item ids into memory. All values are bound parameters.
+   */
+  private countProgressRows(userId: string, topicId?: string): Promise<TopicTypeCountRow[]> {
+    return this.prisma.$queryRaw<TopicTypeCountRow[]>(Prisma.sql`
+      SELECT t.id AS "topicId", tt."exerciseType",
+             COUNT(i.id)::int AS total,
+             COUNT(p.id)::int AS done
+      FROM "ExerciseTopic" t
+      JOIN "ExerciseTopicType" tt ON tt."topicId" = t.id
+      LEFT JOIN (
+        SELECT id, "topicId", 'TYPE_THE_ANSWER'::"ExerciseType" AS "exerciseType" FROM "TypeTheAnswerItem"
+        UNION ALL SELECT id, "topicId", 'FLASHCARDS'::"ExerciseType" FROM "FlashcardItem"
+        UNION ALL SELECT id, "topicId", 'FILL_IN_BLANK'::"ExerciseType" FROM "FillInBlankItem"
+        UNION ALL SELECT id, "topicId", 'BUILD_SENTENCE'::"ExerciseType" FROM "BuildSentenceItem"
+      ) i ON i."topicId" = t.id AND i."exerciseType" = tt."exerciseType"
+      LEFT JOIN "UserExerciseProgress" p
+        ON p."userId" = ${userId}
+       AND p."exerciseType" = i."exerciseType"
+       AND p."itemId" = i.id
+       AND p."topicId" = i."topicId"
+       AND p."seenInCurrentCycle" = true
+      WHERE t."isActive" = true ${topicId ? Prisma.sql`AND t.id = ${topicId}` : Prisma.empty}
+      GROUP BY t.id, tt."exerciseType"
+    `);
   }
 }
