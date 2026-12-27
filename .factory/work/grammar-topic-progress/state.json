@@ -1,0 +1,139 @@
+{
+  "version": 1,
+  "slug": "grammar-topic-progress",
+  "title": "нужно реализовать отображения прогресса для упражнений в граматике например пользователь прошел практику 50 примеров из 100 тогда на теме отображаеться прогресс 50% сейчас у нас об окончании можно узнать только тогда когда проработаещт все примеры отображаеться соббщение 'Сессия завершена! Вы прошли все задания в этой теме!'",
+  "branch": "factory/grammar-topic-progress",
+  "createdAt": "2026-12-27T12:32:45.145Z",
+  "updatedAt": "2026-12-27T13:17:50.512Z",
+  "stage": "ship",
+  "stages": {
+    "spec": {
+      "status": "done",
+      "attempts": 1,
+      "feedback": [],
+      "startedAt": "2026-12-27T12:32:45.174Z",
+      "completedAt": "2026-12-27T12:38:17.054Z",
+      "approvedAt": "2026-12-27T12:38:55.826Z",
+      "approvedBy": "user"
+    },
+    "plan": {
+      "status": "done",
+      "attempts": 1,
+      "feedback": [],
+      "startedAt": "2026-12-27T12:39:10.417Z",
+      "completedAt": "2026-12-27T12:46:32.920Z",
+      "approvedAt": "2026-12-27T12:47:43.735Z",
+      "approvedBy": "user"
+    },
+    "build": {
+      "status": "done",
+      "attempts": 1,
+      "feedback": [],
+      "startedAt": "2026-12-27T12:49:23.137Z",
+      "completedAt": "2026-12-27T13:07:10.822Z"
+    },
+    "verify": {
+      "status": "done",
+      "attempts": 1,
+      "feedback": [],
+      "startedAt": "2026-12-27T13:07:17.639Z",
+      "completedAt": "2026-12-27T13:07:39.788Z"
+    },
+    "review": {
+      "status": "done",
+      "attempts": 1,
+      "feedback": [],
+      "startedAt": "2026-12-27T13:11:02.324Z",
+      "completedAt": "2026-12-27T13:16:14.034Z"
+    },
+    "ship": {
+      "status": "in_progress",
+      "attempts": 1,
+      "feedback": [],
+      "startedAt": "2026-12-27T13:17:50.512Z"
+    }
+  },
+  "pr": null,
+  "history": [
+    {
+      "at": "2026-12-27T12:32:45.145Z",
+      "event": "created",
+      "stage": "spec",
+      "note": "нужно реализовать отображения прогресса для упражнений в граматике например пользователь прошел практику 50 примеров из 100 тогда на теме отображаеться прогресс 50% сейчас у нас об окончании можно узнать только тогда когда проработаещт все примеры отображаеться соббщение 'Сессия завершена! Вы прошли все задания в этой теме!'"
+    },
+    {
+      "at": "2026-12-27T12:32:45.175Z",
+      "event": "started",
+      "stage": "spec"
+    },
+    {
+      "at": "2026-12-27T12:38:17.054Z",
+      "event": "awaiting_approval",
+      "stage": "spec"
+    },
+    {
+      "at": "2026-12-27T12:38:55.826Z",
+      "event": "approved",
+      "stage": "spec",
+      "note": "user"
+    },
+    {
+      "at": "2026-12-27T12:39:10.418Z",
+      "event": "started",
+      "stage": "plan"
+    },
+    {
+      "at": "2026-12-27T12:46:32.920Z",
+      "event": "awaiting_approval",
+      "stage": "plan"
+    },
+    {
+      "at": "2026-12-27T12:47:43.736Z",
+      "event": "approved",
+      "stage": "plan",
+      "note": "user"
+    },
+    {
+      "at": "2026-12-27T12:49:23.137Z",
+      "event": "started",
+      "stage": "build"
+    },
+    {
+      "at": "2026-12-27T12:52:30.885Z",
+      "event": "base",
+      "stage": "build",
+      "note": "origin/staging"
+    },
+    {
+      "at": "2026-12-27T13:07:10.823Z",
+      "event": "completed",
+      "stage": "build"
+    },
+    {
+      "at": "2026-12-27T13:07:17.640Z",
+      "event": "started",
+      "stage": "verify"
+    },
+    {
+      "at": "2026-12-27T13:07:39.788Z",
+      "event": "completed",
+      "stage": "verify"
+    },
+    {
+      "at": "2026-12-27T13:11:02.325Z",
+      "event": "started",
+      "stage": "review"
+    },
+    {
+      "at": "2026-12-27T13:16:14.035Z",
+      "event": "completed",
+      "stage": "review"
+    },
+    {
+      "at": "2026-12-27T13:17:50.512Z",
+      "event": "started",
+      "stage": "ship"
+    }
+  ],
+  "baseRef": "origin/staging"
+}
