@@ -17,6 +17,42 @@ jest.mock('./helpers', () => ({
   ],
 }));
 
+interface FakeAudio {
+  currentTime: number;
+  play: jest.Mock;
+  pause: jest.Mock;
+}
+
+/**
+ * Replaces `window.Audio` with a fake. `timesAtPlay` records `currentTime` at each
+ * `play()` call; the fake then moves it to 0.4 to simulate playback progress.
+ */
+function installFakeAudio(playImpl: () => unknown = () => Promise.resolve()) {
+  const instances: FakeAudio[] = [];
+  const timesAtPlay: number[] = [];
+  const ctor = jest.spyOn(window, 'Audio').mockImplementation(() => {
+    const audio: FakeAudio = {
+      currentTime: 0,
+      play: jest.fn(() => {
+        timesAtPlay.push(audio.currentTime);
+        audio.currentTime = 0.4;
+        return playImpl();
+      }),
+      pause: jest.fn(),
+    };
+    instances.push(audio);
+    return audio as unknown as HTMLAudioElement;
+  });
+  const playCount = () => instances.reduce((sum, a) => sum + a.play.mock.calls.length, 0);
+  return { ctor, instances, timesAtPlay, playCount };
+}
+
+async function completeKruh(user: ReturnType<typeof userEvent.setup>) {
+  for (const name of ['K', 'R', 'U', 'H']) {
+    await user.click(screen.getByRole('button', { name }));
+  }
+}
+
 describe('LetterPickExercise', () => {
   it('shows the translation prompt and empty slots initially', () => {
     renderWithProviders(
@@ -113,5 +149,161 @@ describe('LetterPickExercise', () => {
 
     await user.click(screen.getByText('Stop'));
     expect(onStop).toHaveBeenCalled();
+  });
+
+  describe('error sound', () => {
+    let audio: ReturnType<typeof installFakeAudio>;
+    const originalAudio = window.Audio;
+
+    beforeEach(() => {
+      audio = installFakeAudio();
+    });
+
+    afterEach(() => {
+      jest.restoreAllMocks();
+      window.Audio = originalAudio;
+    });
+
+    it('plays the error sound when a wrong tile is clicked', async () => {
+      const user = userEvent.setup();
+      renderWithProviders(
+        <LetterPickExercise
+          itemId="item1"
+          wordHr="kruh"
+          translation="bread"
+          onAnswer={jest.fn()}
+        />,
+      );
+
+      await user.click(screen.getByRole('button', { name: 'Z' }));
+
+      expect(audio.ctor).toHaveBeenCalledWith('test-file-stub');
+      expect(audio.playCount()).toBe(1);
+    });
+
+    it('plays the error sound when a wrong letter is typed', async () => {
+      const user = userEvent.setup();
+      renderWithProviders(
+        <LetterPickExercise
+          itemId="item1"
+          wordHr="kruh"
+          translation="bread"
+          onAnswer={jest.fn()}
+        />,
+      );
+
+      await user.keyboard('z');
+
+      expect(audio.playCount()).toBe(1);
+    });
+
+    it('restarts the sound from the beginning on each wrong pick', async () => {
+      const user = userEvent.setup();
+      renderWithProviders(
+        <LetterPickExercise
+          itemId="item1"
+          wordHr="kruh"
+          translation="bread"
+          onAnswer={jest.fn()}
+        />,
+      );
+
+      await user.click(screen.getByRole('button', { name: 'Z' }));
+      await user.click(screen.getByRole('button', { name: 'Z' }));
+      await user.keyboard('z');
+
+      expect(audio.ctor).toHaveBeenCalledTimes(1);
+      expect(audio.playCount()).toBe(3);
+      expect(audio.timesAtPlay).toEqual([0, 0, 0]);
+    });
+
+    it('does not play for a correct pick, hint, Reset, or a character with no tile', async () => {
+      const user = userEvent.setup();
+      const { unmount } = renderWithProviders(
+        <LetterPickExercise
+          itemId="item1"
+          wordHr="kruh"
+          translation="bread"
+          onAnswer={jest.fn()}
+        />,
+      );
+
+      await user.click(screen.getByRole('button', { name: 'K' }));
+      await user.click(screen.getByRole('button', { name: /Hint/i }));
+      await user.click(screen.getByText('Reset'));
+      await user.keyboard('q');
+
+      expect(audio.playCount()).toBe(0);
+      unmount();
+
+      // Scoring is unchanged: a character with no tile is not an error...
+      const noTile = renderWithProviders(
+        <LetterPickExercise
+          itemId="item2"
+          wordHr="kruh"
+          translation="bread"
+          onAnswer={jest.fn()}
+        />,
+      );
+      await user.keyboard('q');
+      await completeKruh(user);
+      expect(screen.getByText('Perfect! No mistakes!')).toBeInTheDocument();
+      noTile.unmount();
+
+      // ...and the hint still counts as one.
+      renderWithProviders(
+        <LetterPickExercise
+          itemId="item3"
+          wordHr="kruh"
+          translation="bread"
+          onAnswer={jest.fn()}
+        />,
+      );
+      await user.click(screen.getByRole('button', { name: /Hint/i }));
+      for (const name of ['R', 'U', 'H']) {
+        await user.click(screen.getByRole('button', { name }));
+      }
+      expect(screen.getByText('Completed with errors')).toBeInTheDocument();
+      expect(audio.playCount()).toBe(0);
+    });
+
+    it('keeps working when playback fails', async () => {
+      jest.restoreAllMocks();
+      installFakeAudio(() => Promise.reject(new DOMException('', 'NotAllowedError')));
+
+      const runErroredFlow = async () => {
+        const onAnswer = jest.fn();
+        const user = userEvent.setup();
+        const view = renderWithProviders(
+          <LetterPickExercise
+            itemId="item1"
+            wordHr="kruh"
+            translation="bread"
+            onAnswer={onAnswer}
+          />,
+        );
+
+        await user.click(screen.getByRole('button', { name: 'Z' }));
+        expect(screen.getByRole('button', { name: 'Z' })).toHaveClass('border-destructive');
+
+        await completeKruh(user);
+        expect(screen.getByText('Completed with errors')).toBeInTheDocument();
+
+        await user.click(screen.getByRole('button', { name: /Next/i }));
+        expect(onAnswer).toHaveBeenCalledWith({
+          itemId: 'item1',
+          givenAnswer: 'kruh',
+          isCorrect: false,
+        });
+        view.unmount();
+      };
+
+      await runErroredFlow();
+
+      jest.restoreAllMocks();
+      // @ts-expect-error -- simulate an environment without HTMLAudioElement
+      delete window.Audio;
+      await runErroredFlow();
+    });
   });
 });

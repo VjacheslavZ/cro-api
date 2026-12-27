@@ -11,7 +11,9 @@ import { useTranslation } from 'react-i18next';
 import { ArrowRightIcon, LightbulbIcon } from 'lucide-react';
 import { cn } from 'cn';
 
+import errorSoundUrl from '@/assets/sounds/error.mp3';
 import { Button } from '@/components/ui/button';
+import { useSound } from '@/shared/hooks/useSound.ts';
 import { useSpeech } from '@/shared/hooks/useSpeech.ts';
 
 import { type PoolLetter, buildPool } from './helpers';
@@ -55,6 +57,7 @@ export function LetterPickExercise({
 }: LetterPickExerciseProps) {
   const { t } = useTranslation();
   const { speak } = useSpeech();
+  const { play: playErrorSound } = useSound(errorSoundUrl);
   const flashTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const advanceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -95,6 +98,7 @@ export function LetterPickExercise({
       }
     } else {
       if (!hasError) setHasError(true);
+      playErrorSound();
       if (flashTimerRef.current) clearTimeout(flashTimerRef.current);
       setFlashErrorId(letter.id);
       flashTimerRef.current = setTimeout(() => setFlashErrorId(null), 500);
