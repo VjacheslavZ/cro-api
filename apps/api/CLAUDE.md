@@ -364,7 +364,7 @@ npm run -w cro-api seed
 
 ### Database-backed tests
 
-`*.db.spec.ts` files (today `src/modules/progress/progress-summary.db.spec.ts`) run against a real PostgreSQL only when `TEST_DATABASE_URL` is set, and are skipped otherwise (in CI a missing variable fails the run). They create rows with a random `progress-test-` suffix and delete them afterwards. Run them locally against the Docker DB only, never a shared or production database or the `infra/db/tunnel.sh` tunnel:
+`*.db.spec.ts` files (today `src/modules/progress/progress-summary.db.spec.ts`) run against a real PostgreSQL only when `TEST_DATABASE_URL` is set, and are skipped otherwise (on GitHub Actions a missing variable fails the run). They create rows with a random `progress-test-` suffix and delete them afterwards. Run them locally against the Docker DB only, never a shared or production database or the `infra/db/tunnel.sh` tunnel:
 
 ```bash
 TEST_DATABASE_URL=postgresql://cro:cro_dev_password@localhost:5666/cro_grammar?schema=public npm test -w cro-api

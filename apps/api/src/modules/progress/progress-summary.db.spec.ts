@@ -3,8 +3,9 @@
  *
  * Runs only when TEST_DATABASE_URL is set (never DATABASE_URL, so a developer's .env or a
  * tunnel to a shared database is never written to by accident). Point it at the local Docker
- * database only. In CI (`CI` set) a missing TEST_DATABASE_URL fails the run instead of
- * silently skipping. All seeded rows use a random `progress-test-` suffix and are deleted in
+ * database only. On GitHub Actions (`GITHUB_ACTIONS` set) a missing TEST_DATABASE_URL fails
+ * the run instead of silently skipping. `GITHUB_ACTIONS` rather than `CI`, because local gate
+ * runners (the AI Software Factory gate script) set `CI=1` without a test database. All seeded rows use a random `progress-test-` suffix and are deleted in
  * `after` (deleting topics and users cascades to items, topic types and progress rows).
  */
 import { describe, it, before, after } from 'node:test';
@@ -19,7 +20,7 @@ import { ProgressService } from './progress.service';
 
 const TEST_DATABASE_URL = process.env.TEST_DATABASE_URL;
 
-if (process.env.CI && !TEST_DATABASE_URL) {
+if (process.env.GITHUB_ACTIONS && !TEST_DATABASE_URL) {
   describe('progress summary (database)', () => {
     it('requires TEST_DATABASE_URL in CI', () => {
       assert.fail('TEST_DATABASE_URL must be set in CI so the database-backed progress spec runs');
