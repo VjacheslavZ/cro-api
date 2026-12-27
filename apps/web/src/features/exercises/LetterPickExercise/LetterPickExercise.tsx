@@ -3,15 +3,21 @@
  * @description Letter-pick exercise: shows a translation and a shuffled pool of letter tiles.
  * User taps or types letters to reconstruct the Croatian word in order.
  * Using a hint counts as an error. Keyboard support: typing a character picks the matching tile.
- * Speaks the word on completion. isCorrect = true only if completed with no errors and no hint.
- * @usedBy LearnWordsSessionPage
+ * While the item is incomplete, Space types a space and never scrolls the page or activates the
+ * focused button (both the keydown and its paired keyup default are prevented); after completion
+ * Space keeps its native behaviour. Each wrong pick (click or key) plays `error.mp3`, regardless
+ * of the speech setting. Speaks the word on completion. isCorrect = true only if completed with
+ * no errors and no hint.
+ * @usedBy LearnWordsSessionPage, DictionaryPracticePage
  */
 import { useState, useEffect, useRef, useEffectEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ArrowRightIcon, LightbulbIcon } from 'lucide-react';
 import { cn } from 'cn';
 
+import errorSoundUrl from '@/assets/sounds/error.mp3';
 import { Button } from '@/components/ui/button';
+import { useSound } from '@/shared/hooks/useSound.ts';
 import { useSpeech } from '@/shared/hooks/useSpeech.ts';
 
 import { type PoolLetter, buildPool } from './helpers';
@@ -55,8 +61,11 @@ export function LetterPickExercise({
 }: LetterPickExerciseProps) {
   const { t } = useTranslation();
   const { speak } = useSpeech();
+  const { play: playErrorSound } = useSound(errorSoundUrl);
   const flashTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const advanceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // True between a Space keydown this exercise consumed and its keyup.
+  const spaceHandledRef = useRef(false);
 
   const [placed, setPlaced] = useState<string[]>([]);
   const [pool, setPool] = useState<PoolLetter[]>(() => buildPool(wordHr));
@@ -95,6 +104,7 @@ export function LetterPickExercise({
       }
     } else {
       if (!hasError) setHasError(true);
+      playErrorSound();
       if (flashTimerRef.current) clearTimeout(flashTimerRef.current);
       setFlashErrorId(letter.id);
       flashTimerRef.current = setTimeout(() => setFlashErrorId(null), 500);
@@ -104,15 +114,34 @@ export function LetterPickExercise({
   const handleKeyDown = useEffectEvent((e: KeyboardEvent) => {
     if (isComplete) return;
     if (e.key.length !== 1 || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === ' ') {
+      // Space types a space character: no page scroll, and no native activation of a
+      // focused button (Chromium/WebKit cancel it when the keydown default is prevented).
+      e.preventDefault();
+      spaceHandledRef.current = true;
+    }
     const typedChar = e.key.toLowerCase();
     const letter = pool.find((l) => !l.used && l.char === typedChar);
     if (letter) processLetter(letter);
   });
 
+  const handleKeyUp = useEffectEvent((e: KeyboardEvent) => {
+    if (e.key !== ' ' || !spaceHandledRef.current) return;
+    // Paired with a consumed Space keydown (even one that completed the word). Firefox
+    // activates a focused button on keyup, so cancel that default too.
+    spaceHandledRef.current = false;
+    e.preventDefault();
+  });
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => handleKeyDown(e);
+    const onKeyUp = (e: KeyboardEvent) => handleKeyUp(e);
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+    };
   }, []);
 
   const handleHint = () => {
