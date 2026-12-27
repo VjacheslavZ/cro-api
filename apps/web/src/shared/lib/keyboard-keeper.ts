@@ -7,11 +7,12 @@
  * iOS Safari opens it again only when `focus()` runs inside a tap — never from a timer or
  * after a network request. Focus that moves straight from one text field to another keeps
  * the keyboard up, so before an exercise input unmounts it parks focus on a hidden input
- * here, and the next input's `autoFocus` takes focus over from it.
+ * here, and the next input takes focus over from it when it mounts.
  *
  * Parking works only while a session page has armed the keeper (`useKeyboardKeeper`), so
  * a page whose last screen is a text input does not leave the keyboard open on the
  * results page. A park that no input takes over is released after `PARK_TIMEOUT_MS`.
+ * @usedBy TextInputExercise, useKeyboardKeeper
  */
 
 const PARK_TIMEOUT_MS = 5000;
