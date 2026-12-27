@@ -13,6 +13,10 @@ jest.mock('../../../../api/client', () => ({
   },
 }));
 
+// Each test renders the MUI panel, types a prompt and edits several examples. On CI with
+// coverage a single test can take longer than Jest's default 5 s, so allow more time.
+jest.setTimeout(20_000);
+
 const mockedApiClient = apiClient as jest.Mocked<typeof apiClient>;
 
 const GENERATE_PATH = '/admin/topics/t1/build-sentence-items/generate';
