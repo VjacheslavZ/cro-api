@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import type { ExerciseType } from '@cro/shared';
+import type { ExerciseType, ExerciseTypeProgress } from '@cro/shared';
 import { LayersIcon } from 'lucide-react';
 
 import { EmptyState } from '@/components/EmptyState';
@@ -12,9 +12,17 @@ interface Props {
   isPending: boolean;
   isError: boolean;
   onStart: (type: string) => void;
+  /** Current-cycle progress per exercise type; types without an entry show no progress. */
+  progressByType?: Partial<Record<ExerciseType, ExerciseTypeProgress>>;
 }
 
-export function ExerciseTypeList({ exerciseTypes, isPending, isError, onStart }: Props) {
+export function ExerciseTypeList({
+  exerciseTypes,
+  isPending,
+  isError,
+  onStart,
+  progressByType,
+}: Props) {
   const { t } = useTranslation();
 
   return (
@@ -29,6 +37,7 @@ export function ExerciseTypeList({ exerciseTypes, isPending, isError, onStart }:
               type={type}
               isPending={isPending}
               onStart={() => onStart(type)}
+              progress={progressByType?.[type]}
             />
           ))}
         </div>
