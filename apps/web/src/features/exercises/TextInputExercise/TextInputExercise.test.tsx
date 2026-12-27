@@ -1,6 +1,10 @@
+import { useState } from 'react';
 import { act, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
+import { useKeyboardKeeper } from '@/shared/hooks/useKeyboardKeeper.ts';
+
+import { RENDER_MODES, applyRenderMode, isKeyboardKeeper } from '../../../test-utils/focus';
 import { renderWithProviders } from '../../../test-utils/renderWithProviders';
 import { TextInputExercise } from './TextInputExercise';
 
@@ -13,6 +17,46 @@ const defaultProps = {
   incorrectMessage: 'Incorrect. The correct answer is: čaj',
   onAnswer: jest.fn(),
 };
+
+interface SessionItem {
+  id: string;
+  answer: string;
+  placeholder: string;
+  prompt: string;
+}
+
+const SESSION_ITEMS: SessionItem[] = [
+  { id: 'w1', answer: 'voda', placeholder: 'Answer 1...', prompt: 'What is water?' },
+  { id: 'w2', answer: 'kava', placeholder: 'Answer 2...', prompt: 'What is coffee?' },
+  { id: 'w3', answer: 'sok', placeholder: 'Answer 3...', prompt: 'What is juice?' },
+];
+
+/** A minimal session page: arms the keyboard keeper and shows one keyed item at a time. */
+function KeeperSession({ items = SESSION_ITEMS }: { items?: SessionItem[] }) {
+  useKeyboardKeeper();
+  const [index, setIndex] = useState(0);
+  const item = items[index];
+  if (!item) return <p>Done</p>;
+  return (
+    <TextInputExercise
+      key={item.id}
+      {...defaultProps}
+      itemId={item.id}
+      correctAnswer={item.answer}
+      placeholder={item.placeholder}
+      prompt={<div>{item.prompt}</div>}
+      onAnswer={() => setIndex((i) => i + 1)}
+    />
+  );
+}
+
+/** Waits one animation frame, after which the window Enter listener is attached. */
+const nextFrame = () => act(() => new Promise((resolve) => requestAnimationFrame(resolve)));
+
+function expectFocused(input: HTMLElement) {
+  expect(isKeyboardKeeper(document.activeElement)).toBe(false);
+  expect(document.activeElement).toBe(input);
+}
 
 describe('TextInputExercise', () => {
   afterEach(() => {
@@ -369,5 +413,83 @@ describe('TextInputExercise', () => {
         isCorrect: true,
       });
     });
+  });
+});
+
+describe.each(RENDER_MODES)('TextInputExercise focus on a new item (%s)', (_label, Wrapper) => {
+  applyRenderMode(Wrapper);
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it("focuses the first item's input on mount and typing goes into it", async () => {
+    const user = userEvent.setup();
+    renderWithProviders(
+      <Wrapper>
+        <KeeperSession />
+      </Wrapper>,
+    );
+
+    const input = screen.getByPlaceholderText('Answer 1...');
+    expectFocused(input);
+
+    await user.keyboard('vo');
+    expect(input).toHaveValue('vo');
+  });
+
+  it("focuses the next item's input after a correct answer auto-advances", async () => {
+    jest.useFakeTimers();
+    const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+    renderWithProviders(
+      <Wrapper>
+        <KeeperSession />
+      </Wrapper>,
+    );
+
+    await user.keyboard('voda');
+    expect(screen.getByText('Correct!')).toBeInTheDocument();
+    act(() => jest.advanceTimersByTime(1000));
+
+    const next = screen.getByPlaceholderText('Answer 2...');
+    expectFocused(next);
+    await user.keyboard('ka');
+    expect(next).toHaveValue('ka');
+  });
+
+  it("focuses the next item's input after a wrong answer and Enter", async () => {
+    const user = userEvent.setup();
+    renderWithProviders(
+      <Wrapper>
+        <KeeperSession />
+      </Wrapper>,
+    );
+
+    await user.keyboard('xyz{Enter}');
+    expect(screen.getByText(defaultProps.incorrectMessage)).toBeInTheDocument();
+    await nextFrame();
+    await user.keyboard('{Enter}');
+
+    const next = screen.getByPlaceholderText('Answer 2...');
+    expectFocused(next);
+    await user.keyboard('ka');
+    expect(next).toHaveValue('ka');
+  });
+
+  it("focuses the next item's input after a wrong answer and the Next button", async () => {
+    const user = userEvent.setup();
+    renderWithProviders(
+      <Wrapper>
+        <KeeperSession />
+      </Wrapper>,
+    );
+
+    await user.keyboard('xyz{Enter}');
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+
+    const next = screen.getByPlaceholderText('Answer 2...');
+    expectFocused(next);
+    await user.keyboard('ka');
+    expect(next).toHaveValue('ka');
   });
 });
