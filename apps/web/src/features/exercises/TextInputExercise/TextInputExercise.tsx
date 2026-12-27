@@ -9,9 +9,11 @@
  * On correct answer: auto-advances after VITE_CORRECT_DELAY_MS (default 1000ms).
  * On incorrect: shows the error and waits for user to press "Next" or Enter.
  * Keyboard shortcut: Enter to check (when input is non-empty), Enter again to advance.
- * Mobile keyboard: the input keeps focus after the check (it ignores typing instead of being
- * disabled) and the buttons do not take focus, so the keyboard stays open; on unmount the input
- * parks focus via keyboard-keeper so the next item's input keeps it open too. Keyboard
+ * Focus and mobile keyboard: the input takes focus when it mounts (also after the StrictMode
+ * simulated remount) and only then, so later re-renders never pull focus back to it. It keeps
+ * focus after the check (it ignores typing instead of being disabled) and the buttons do not
+ * take focus, so the keyboard stays open; on unmount the input parks focus via keyboard-keeper
+ * so the next item's input keeps it open too. Keyboard
  * suggestions, autocorrect and auto-capitalization are off — they would give the answer away.
  * @usedBy TypeTheAnswerExercise, FillInBlankExercise, LearnWordsSessionPage, DictionaryPracticePage
  */
@@ -107,10 +109,15 @@ export function TextInputExercise({
     };
   }, []);
 
-  // Layout cleanup runs before React removes the input from the DOM — the last moment
-  // focus can move straight to the keeper without the keyboard closing in between.
+  // Focus is taken here on mount, not with `autoFocus`: React runs `autoFocus` only once,
+  // so after the StrictMode simulated unmount (whose cleanup parks focus on the keeper) and
+  // remount the input would stay unfocused. Same commit phase as `autoFocus`, so focus moves
+  // keeper -> input synchronously and the mobile keyboard stays open.
+  // The cleanup runs before React removes the input from the DOM — the last moment focus
+  // can move straight to the keeper without the keyboard closing in between.
   useLayoutEffect(() => {
     const input = inputRef.current;
+    input?.focus();
     return () => parkKeyboard(input);
   }, []);
 
@@ -200,7 +207,6 @@ export function TextInputExercise({
             onKeyDown={handleKeyDown}
             placeholder={placeholder}
             aria-readonly={checked}
-            autoFocus
             autoComplete="off"
             autoCorrect="off"
             autoCapitalize="none"

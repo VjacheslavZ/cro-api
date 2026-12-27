@@ -1,10 +1,15 @@
 import { useState } from 'react';
-import { act, screen } from '@testing-library/react';
+import { act, fireEvent, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import { useKeyboardKeeper } from '@/shared/hooks/useKeyboardKeeper.ts';
 
-import { RENDER_MODES, applyRenderMode, isKeyboardKeeper } from '../../../test-utils/focus';
+import {
+  RENDER_MODES,
+  applyRenderMode,
+  isKeyboardKeeper,
+  recordFocusEvents,
+} from '../../../test-utils/focus';
 import { renderWithProviders } from '../../../test-utils/renderWithProviders';
 import { TextInputExercise } from './TextInputExercise';
 
@@ -493,3 +498,112 @@ describe.each(RENDER_MODES)('TextInputExercise focus on a new item (%s)', (_labe
     expect(next).toHaveValue('ka');
   });
 });
+
+describe('TextInputExercise focus hand-off between items (without StrictMode)', () => {
+  it('hands focus from the old input to the keeper and then to the new input with no body in between', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<KeeperSession />);
+
+    const oldInput = screen.getByPlaceholderText('Answer 1...');
+    await user.keyboard('xyz{Enter}');
+    const nextButton = screen.getByRole('button', { name: 'Next' });
+
+    const { log, dispose } = recordFocusEvents();
+    await user.click(nextButton);
+    dispose();
+
+    // Asserted right after the click: no timer or animation frame has run in between.
+    const newInput = screen.getByPlaceholderText('Answer 2...');
+    const focusIns = log.filter((e) => e.type === 'focusin');
+    expect(focusIns.map((e) => e.target)).toHaveLength(2);
+    expect(isKeyboardKeeper(focusIns[0].target as Element)).toBe(true);
+    expect(focusIns[1].target).toBe(newInput);
+
+    // The old input loses focus while it is still in the DOM, straight to the keeper.
+    const oldFocusOut = log.find((e) => e.type === 'focusout' && e.target === oldInput);
+    expect(oldFocusOut?.connected).toBe(true);
+    expect(log.indexOf(oldFocusOut!)).toBeLessThan(log.indexOf(focusIns[0]));
+
+    // No focusout ever leaves focus on document.body.
+    for (const e of log.filter((entry) => entry.type === 'focusout')) {
+      expect(e.relatedTarget).not.toBeNull();
+    }
+    expect(document.activeElement).toBe(newInput);
+  });
+});
+
+describe.each(RENDER_MODES)(
+  'TextInputExercise focus without a new item (%s)',
+  (_label, Wrapper) => {
+    applyRenderMode(Wrapper);
+
+    it('does not move focus to the keeper when a focused input unmounts and the keeper is not armed', () => {
+      const { unmount } = renderWithProviders(
+        <Wrapper>
+          <TextInputExercise {...defaultProps} onAnswer={jest.fn()} />
+        </Wrapper>,
+      );
+      expect(screen.getByPlaceholderText('Enter answer...')).toHaveFocus();
+
+      unmount();
+
+      expect(isKeyboardKeeper(document.activeElement)).toBe(false);
+      expect(document.activeElement).toBe(document.body);
+    });
+
+    it('releases the keeper when the session ends', async () => {
+      const user = userEvent.setup();
+      const { unmount } = renderWithProviders(
+        <Wrapper>
+          <KeeperSession items={SESSION_ITEMS.slice(0, 1)} />
+        </Wrapper>,
+      );
+
+      await user.keyboard('xyz{Enter}');
+      await user.click(screen.getByRole('button', { name: 'Next' }));
+      expect(screen.getByText('Done')).toBeInTheDocument();
+
+      unmount();
+
+      expect(isKeyboardKeeper(document.activeElement)).toBe(false);
+    });
+
+    it('does not pull focus back when the same item re-renders', () => {
+      function Host() {
+        const [prompt, setPrompt] = useState('What is water?');
+        return (
+          <>
+            <button type="button" onClick={() => setPrompt('What is water? (renamed)')}>
+              Other
+            </button>
+            <KeeperSession items={[{ ...SESSION_ITEMS[0], prompt }]} />
+          </>
+        );
+      }
+      renderWithProviders(
+        <Wrapper>
+          <Host />
+        </Wrapper>,
+      );
+      const input = screen.getByPlaceholderText('Answer 1...');
+      expect(input).toHaveFocus();
+
+      const other = screen.getByRole('button', { name: 'Other' });
+      act(() => other.focus());
+      expect(other).toHaveFocus();
+
+      fireEvent.change(input, { target: { value: 'xyz' } });
+      expect(other).toHaveFocus();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Check' }));
+      expect(screen.getByText(defaultProps.incorrectMessage)).toBeInTheDocument();
+      expect(other).toHaveFocus();
+
+      // A new prompt for the same itemId re-renders the item without remounting it.
+      fireEvent.click(other);
+      expect(screen.getByText('What is water? (renamed)')).toBeInTheDocument();
+      expect(screen.getByPlaceholderText('Answer 1...')).toBe(input);
+      expect(other).toHaveFocus();
+    });
+  },
+);
