@@ -75,6 +75,8 @@ Historical MUI → shadcn mapping table (useful when porting admin patterns): `d
 
 See [docs/exercises.md](../../docs/exercises.md) for component callback contracts, the Learn Words feature, and the critical `fetchMe` / `AuthGuard` unmount gotcha.
 
+**Grammar topic progress**: `features/exercises/ui/CycleProgress.tsx` (shadcn `Progress` + "N%" and "done / total", strings from `exercises.cycleProgress.*`) is shown on each exercise-type card of `TopicExercisesPage` (`useTopicGrammarProgress(topicId)`, key `['grammar-progress', topicId]`) and as the topic aggregate on each `ExercisesPage` card (`useGrammarProgress()`, key `['grammar-progress']`), only when total > 0. These queries never block the page: on loading or error the cards render without progress. `useFinishSession` and `useResetCycle` invalidate `['grammar-progress']` on success, so returning to either page shows fresh numbers without a reload. `renderWithProviders` wraps tests in a `QueryClientProvider` (pass `options.queryClient` to share one across renders).
+
 **Doc maintenance**: See `.claude/skills/api-doc-maintenance/SKILL.md` — auto-loads when editing `src/features/exercises/` files and prompts to update `docs/exercises.md` when behavior or contracts change.
 
 ---

@@ -22,6 +22,9 @@ jobs:
 
     env:
       DATABASE_URL: postgresql://cro:cro_ci_password@localhost:5432/cro_ci?schema=public
+      # The database-backed API specs (*.db.spec.ts) run only with this variable set.
+      # It points at the same throwaway CI database as DATABASE_URL.
+      TEST_DATABASE_URL: postgresql://cro:cro_ci_password@localhost:5432/cro_ci?schema=public
 
     services:
       postgres:

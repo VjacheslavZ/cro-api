@@ -1,13 +1,15 @@
 /**
  * @module ExercisesPage
  * @description Grammar exercises home — lists all active topics as clickable cards.
- * Each card shows the topic's localized name and enabled exercise type chips.
+ * Each card shows the topic's localized name, enabled exercise type chips and, when the
+ * topic has items, the student's current-cycle progress across its enabled types.
+ * The progress query is independent: while it loads or if it fails, cards render without it.
  * Navigates to TopicExercisesPage on click.
  * @usedBy AppRouter (/exercises/grammar)
  */
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { ExerciseType } from '@cro/shared';
+import { ExerciseType, type TopicProgress } from '@cro/shared';
 import { KeyboardIcon, LayersIcon, PencilLineIcon } from 'lucide-react';
 
 import { EmptyState } from '@/components/EmptyState';
@@ -19,8 +21,10 @@ import { Skeleton } from '@/components/ui/skeleton';
 
 import { useAppSelector } from '../../store';
 import { useTopics } from '../../api/content';
+import { useGrammarProgress } from '../../api/exercises';
 import { getLocalizedName } from '../../shared/lib/content-utils';
 import { getExerciseTypeLabel } from '../../shared/lib/exercise-utils';
+import { CycleProgress } from './ui/CycleProgress';
 
 const exerciseTypeIcons: Partial<Record<ExerciseType, React.ReactNode>> = {
   [ExerciseType.TYPE_THE_ANSWER]: <KeyboardIcon />,
@@ -32,6 +36,10 @@ export function ExercisesPage() {
   const { t } = useTranslation();
   const user = useAppSelector((state) => state.auth.user);
   const { data: topics, isLoading, error, refetch } = useTopics();
+  const { data: progressList } = useGrammarProgress();
+  const progressByTopic = new Map<string, TopicProgress>(
+    (progressList ?? []).map((progress) => [progress.topicId, progress]),
+  );
 
   if (isLoading) {
     return (
@@ -85,31 +93,43 @@ export function ExercisesPage() {
 
       {/* Topics grid */}
       <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 md:grid-cols-3">
-        {topics.map((topic) => (
-          <Link
-            key={topic.id}
-            to={`/exercises/${topic.id}`}
-            className="block h-full rounded-xl border bg-card p-6 transition-[box-shadow,border-color] outline-none hover:border-info hover:shadow-lg focus-visible:ring-3 focus-visible:ring-ring/50"
-          >
-            <h2 className="mb-4 text-lg leading-snug font-semibold text-foreground">
-              {getLocalizedName(topic, user?.nativeLanguage ?? null)}
-            </h2>
+        {topics.map((topic) => {
+          const name = getLocalizedName(topic, user?.nativeLanguage ?? null);
+          const progress = progressByTopic.get(topic.id);
+          return (
+            <Link
+              key={topic.id}
+              to={`/exercises/${topic.id}`}
+              className="block h-full rounded-xl border bg-card p-6 transition-[box-shadow,border-color] outline-none hover:border-info hover:shadow-lg focus-visible:ring-3 focus-visible:ring-ring/50"
+            >
+              <h2 className="mb-4 text-lg leading-snug font-semibold text-foreground">{name}</h2>
 
-            {/* Exercise type pills */}
-            <div className="flex flex-wrap gap-1.5">
-              {topic.exerciseTypes.map((type) => (
-                <Badge
-                  key={type}
-                  variant="outline"
-                  className="border-info-border bg-info-muted text-info-muted-foreground"
-                >
-                  {exerciseTypeIcons[type]}
-                  {getExerciseTypeLabel(type, t)}
-                </Badge>
-              ))}
-            </div>
-          </Link>
-        ))}
+              {/* Exercise type pills */}
+              <div className="flex flex-wrap gap-1.5">
+                {topic.exerciseTypes.map((type) => (
+                  <Badge
+                    key={type}
+                    variant="outline"
+                    className="border-info-border bg-info-muted text-info-muted-foreground"
+                  >
+                    {exerciseTypeIcons[type]}
+                    {getExerciseTypeLabel(type, t)}
+                  </Badge>
+                ))}
+              </div>
+
+              {progress && progress.total > 0 && (
+                <CycleProgress
+                  className="mt-4"
+                  done={progress.done}
+                  total={progress.total}
+                  percent={progress.percent}
+                  label={t('exercises.cycleProgress.topicLabel', { topic: name })}
+                />
+              )}
+            </Link>
+          );
+        })}
       </div>
     </PageContainer>
   );

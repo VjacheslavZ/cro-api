@@ -170,6 +170,36 @@ export interface ResetCycleRequest {
   exerciseType: ExerciseType;
 }
 
+/**
+ * A student's progress through the current cycle of one exercise type in a grammar topic.
+ * Returned inside {@link TopicProgress} by `GET /exercises/progress` and `GET /exercises/progress/:topicId`.
+ */
+export interface ExerciseTypeProgress {
+  exerciseType: ExerciseType;
+  /** Items seen in the current cycle that still exist in this topic. */
+  done: number;
+  /** Items of this type that exist in the topic now. */
+  total: number;
+  /** `floor(done * 100 / total)`; 0 when `total` is 0. */
+  percent: number;
+}
+
+/**
+ * A student's progress through the current cycle of a grammar topic, aggregated over
+ * its enabled exercise types that have at least one item (weighted by items).
+ */
+export interface TopicProgress {
+  topicId: string;
+  /** Sum of `done` over enabled types with `total > 0`. */
+  done: number;
+  /** Sum of `total` over enabled types with `total > 0`; 0 means "show no progress". */
+  total: number;
+  /** `floor(done * 100 / total)`; 0 when `total` is 0. */
+  percent: number;
+  /** Every enabled type, including ones with `total = 0`. Disabled types are absent. */
+  exerciseTypes: ExerciseTypeProgress[];
+}
+
 export interface GamificationStats {
   xpTotal: number;
   currentStreak: number;
@@ -180,10 +210,7 @@ export interface GamificationStats {
 // --- Dictionary types ---
 
 export type VocabularyExerciseType =
-  | 'word-to-translate'
-  | 'translate-to-word'
-  | 'letter-pick'
-  | 'matching';
+  'word-to-translate' | 'translate-to-word' | 'letter-pick' | 'matching';
 
 export interface DictionaryWord {
   id: string;

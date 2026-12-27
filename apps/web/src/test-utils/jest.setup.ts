@@ -34,3 +34,17 @@ Object.defineProperty(window, 'matchMedia', {
     dispatchEvent: jest.fn(),
   })),
 });
+
+// jsdom does not implement media playback: `play()` / `pause()` log "Not implemented"
+// errors. Stub them so components that own an audio element (useSound) stay quiet.
+// Tests that assert on playback replace `window.Audio` with their own fake.
+Object.defineProperty(HTMLMediaElement.prototype, 'play', {
+  configurable: true,
+  writable: true,
+  value: jest.fn(() => Promise.resolve()),
+});
+Object.defineProperty(HTMLMediaElement.prototype, 'pause', {
+  configurable: true,
+  writable: true,
+  value: jest.fn(),
+});

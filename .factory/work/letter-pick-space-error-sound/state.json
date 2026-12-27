@@ -1,0 +1,139 @@
+{
+  "version": 1,
+  "slug": "letter-pick-space-error-sound",
+  "title": "в упражнении LetterPickExercise если в слове есть пробел и при нажатии на него происхожит скролл страницы этого нужно избегать а также когда пользователь ошибаеться и нажимает неправильную букву нужно проигрывать звук /Users/vjacheslavzemluanoy/Documents/Projects/cro-api/apps/web/src/assets/icons/error.mp3",
+  "branch": "factory/letter-pick-space-error-sound",
+  "createdAt": "2026-12-27T13:28:39.757Z",
+  "updatedAt": "2026-12-27T17:22:28.520Z",
+  "stage": "ship",
+  "stages": {
+    "spec": {
+      "status": "done",
+      "attempts": 1,
+      "feedback": [],
+      "startedAt": "2026-12-27T13:28:39.821Z",
+      "completedAt": "2026-12-27T13:40:45.120Z",
+      "approvedAt": "2026-12-27T13:43:37.992Z",
+      "approvedBy": "user"
+    },
+    "plan": {
+      "status": "done",
+      "attempts": 1,
+      "feedback": [],
+      "startedAt": "2026-12-27T13:43:51.083Z",
+      "completedAt": "2026-12-27T13:48:11.048Z",
+      "approvedAt": "2026-12-27T13:50:28.587Z",
+      "approvedBy": "user"
+    },
+    "build": {
+      "status": "done",
+      "attempts": 1,
+      "feedback": [],
+      "startedAt": "2026-12-27T17:02:53.281Z",
+      "completedAt": "2026-12-27T17:11:24.395Z"
+    },
+    "verify": {
+      "status": "done",
+      "attempts": 1,
+      "feedback": [],
+      "startedAt": "2026-12-27T17:13:47.003Z",
+      "completedAt": "2026-12-27T17:14:06.928Z"
+    },
+    "review": {
+      "status": "done",
+      "attempts": 1,
+      "feedback": [],
+      "startedAt": "2026-12-27T17:19:04.331Z",
+      "completedAt": "2026-12-27T17:21:11.706Z"
+    },
+    "ship": {
+      "status": "in_progress",
+      "attempts": 1,
+      "feedback": [],
+      "startedAt": "2026-12-27T17:22:28.520Z"
+    }
+  },
+  "pr": null,
+  "history": [
+    {
+      "at": "2026-12-27T13:28:39.758Z",
+      "event": "created",
+      "stage": "spec",
+      "note": "в упражнении LetterPickExercise если в слове есть пробел и при нажатии на него происхожит скролл страницы этого нужно избегать а также когда пользователь ошибаеться и нажимает неправильную букву нужно проигрывать звук /Users/vjacheslavzemluanoy/Documents/Projects/cro-api/apps/web/src/assets/icons/error.mp3"
+    },
+    {
+      "at": "2026-12-27T13:28:39.822Z",
+      "event": "started",
+      "stage": "spec"
+    },
+    {
+      "at": "2026-12-27T13:40:45.120Z",
+      "event": "awaiting_approval",
+      "stage": "spec"
+    },
+    {
+      "at": "2026-12-27T13:43:37.992Z",
+      "event": "approved",
+      "stage": "spec",
+      "note": "user"
+    },
+    {
+      "at": "2026-12-27T13:43:51.084Z",
+      "event": "started",
+      "stage": "plan"
+    },
+    {
+      "at": "2026-12-27T13:48:11.048Z",
+      "event": "awaiting_approval",
+      "stage": "plan"
+    },
+    {
+      "at": "2026-12-27T13:50:28.588Z",
+      "event": "approved",
+      "stage": "plan",
+      "note": "user"
+    },
+    {
+      "at": "2026-12-27T17:02:53.282Z",
+      "event": "started",
+      "stage": "build"
+    },
+    {
+      "at": "2026-12-27T17:06:04.511Z",
+      "event": "base",
+      "stage": "build",
+      "note": "origin/staging"
+    },
+    {
+      "at": "2026-12-27T17:11:24.395Z",
+      "event": "completed",
+      "stage": "build"
+    },
+    {
+      "at": "2026-12-27T17:13:47.003Z",
+      "event": "started",
+      "stage": "verify"
+    },
+    {
+      "at": "2026-12-27T17:14:06.928Z",
+      "event": "completed",
+      "stage": "verify"
+    },
+    {
+      "at": "2026-12-27T17:19:04.332Z",
+      "event": "started",
+      "stage": "review"
+    },
+    {
+      "at": "2026-12-27T17:21:11.706Z",
+      "event": "completed",
+      "stage": "review"
+    },
+    {
+      "at": "2026-12-27T17:22:28.520Z",
+      "event": "started",
+      "stage": "ship"
+    }
+  ],
+  "baseRef": "origin/staging"
+}

@@ -1,0 +1,162 @@
+{
+  "version": 1,
+  "slug": "accept-any-translation-variant",
+  "title": "Dictionary practice: accept any one of several comma-separated translation variants as a correct answer",
+  "branch": "factory/accept-any-translation-variant",
+  "createdAt": "2026-12-26T20:57:07.100Z",
+  "updatedAt": "2026-12-26T21:36:01.737Z",
+  "stage": "done",
+  "stages": {
+    "spec": {
+      "status": "done",
+      "attempts": 1,
+      "feedback": [
+        {
+          "at": "2026-12-26T21:00:50.621Z",
+          "reason": "Translate the spec and all other factory artifacts to English"
+        }
+      ],
+      "startedAt": "2026-12-26T20:57:07.133Z",
+      "completedAt": "2026-12-26T21:01:19.048Z",
+      "approvedAt": "2026-12-26T21:01:49.171Z",
+      "approvedBy": "user"
+    },
+    "plan": {
+      "status": "done",
+      "attempts": 1,
+      "feedback": [],
+      "startedAt": "2026-12-26T21:03:17.765Z",
+      "completedAt": "2026-12-26T21:06:39.394Z",
+      "approvedAt": "2026-12-26T21:07:08.001Z",
+      "approvedBy": "user"
+    },
+    "build": {
+      "status": "done",
+      "attempts": 1,
+      "feedback": [],
+      "startedAt": "2026-12-26T21:07:14.749Z",
+      "completedAt": "2026-12-26T21:14:34.665Z"
+    },
+    "verify": {
+      "status": "done",
+      "attempts": 1,
+      "feedback": [],
+      "startedAt": "2026-12-26T21:14:40.932Z",
+      "completedAt": "2026-12-26T21:15:15.015Z"
+    },
+    "review": {
+      "status": "done",
+      "attempts": 1,
+      "feedback": [],
+      "startedAt": "2026-12-26T21:15:21.818Z",
+      "completedAt": "2026-12-26T21:18:24.831Z"
+    },
+    "ship": {
+      "status": "done",
+      "attempts": 1,
+      "feedback": [],
+      "startedAt": "2026-12-26T21:18:31.705Z",
+      "completedAt": "2026-12-26T21:36:01.736Z"
+    }
+  },
+  "pr": "https://github.com/VjacheslavZ/cro-api/pull/47",
+  "history": [
+    {
+      "at": "2026-12-26T20:57:07.101Z",
+      "event": "created",
+      "stage": "spec",
+      "note": "Dictionary practice: accept any one of several comma-separated translation variants as a correct answer"
+    },
+    {
+      "at": "2026-12-26T20:57:07.134Z",
+      "event": "started",
+      "stage": "spec"
+    },
+    {
+      "at": "2026-12-26T21:00:08.531Z",
+      "event": "awaiting_approval",
+      "stage": "spec"
+    },
+    {
+      "at": "2026-12-26T21:00:50.622Z",
+      "event": "rejected",
+      "stage": "spec",
+      "note": "Translate the spec and all other factory artifacts to English"
+    },
+    {
+      "at": "2026-12-26T21:01:19.049Z",
+      "event": "awaiting_approval",
+      "stage": "spec"
+    },
+    {
+      "at": "2026-12-26T21:01:49.171Z",
+      "event": "approved",
+      "stage": "spec",
+      "note": "user"
+    },
+    {
+      "at": "2026-12-26T21:03:17.765Z",
+      "event": "started",
+      "stage": "plan"
+    },
+    {
+      "at": "2026-12-26T21:06:39.394Z",
+      "event": "awaiting_approval",
+      "stage": "plan"
+    },
+    {
+      "at": "2026-12-26T21:07:08.001Z",
+      "event": "approved",
+      "stage": "plan",
+      "note": "user"
+    },
+    {
+      "at": "2026-12-26T21:07:14.749Z",
+      "event": "started",
+      "stage": "build"
+    },
+    {
+      "at": "2026-12-26T21:07:21.646Z",
+      "event": "base",
+      "stage": "build",
+      "note": "origin/staging"
+    },
+    {
+      "at": "2026-12-26T21:14:34.665Z",
+      "event": "completed",
+      "stage": "build"
+    },
+    {
+      "at": "2026-12-26T21:14:40.933Z",
+      "event": "started",
+      "stage": "verify"
+    },
+    {
+      "at": "2026-12-26T21:15:15.016Z",
+      "event": "completed",
+      "stage": "verify"
+    },
+    {
+      "at": "2026-12-26T21:15:21.818Z",
+      "event": "started",
+      "stage": "review"
+    },
+    {
+      "at": "2026-12-26T21:18:24.832Z",
+      "event": "completed",
+      "stage": "review"
+    },
+    {
+      "at": "2026-12-26T21:18:31.705Z",
+      "event": "started",
+      "stage": "ship"
+    },
+    {
+      "at": "2026-12-26T21:36:01.737Z",
+      "event": "completed",
+      "stage": "ship",
+      "note": "https://github.com/VjacheslavZ/cro-api/pull/47"
+    }
+  ],
+  "baseRef": "origin/staging"
+}

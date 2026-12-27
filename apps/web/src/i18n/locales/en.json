@@ -218,6 +218,13 @@
       "resetAndStart": "Reset & Start Again",
       "back": "Back"
     },
+    "cycleProgress": {
+      "percent": "{{percent}}%",
+      "count": "{{done}} / {{total}}",
+      "valueText": "{{percent}}%, {{done}} of {{total}} done",
+      "typeLabel": "Progress: {{type}}",
+      "topicLabel": "Topic progress: {{topic}}"
+    },
     "rules": {
       "show": "Show Rules",
       "title": "Rules"
@@ -297,6 +304,7 @@
       "translateInstruction": "Type the Croatian word:",
       "translatePlaceholder": "Enter Croatian word...",
       "correct": "Correct!",
+      "correctAllMeanings": "Correct! All meanings: {{answer}}",
       "incorrect": "Incorrect. The correct answer is: {{answer}}",
       "noWords": "Add words to your dictionary first to start practicing",
       "results": "Practice Complete!",

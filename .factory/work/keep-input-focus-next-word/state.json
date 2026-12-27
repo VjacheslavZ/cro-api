@@ -1,0 +1,139 @@
+{
+  "version": 1,
+  "slug": "keep-input-focus-next-word",
+  "title": "Typed word exercises: keep the input focused when moving to the next word",
+  "branch": "factory/keep-input-focus-next-word",
+  "createdAt": "2026-12-27T11:55:21.278Z",
+  "updatedAt": "2026-12-27T12:23:26.381Z",
+  "stage": "ship",
+  "stages": {
+    "spec": {
+      "status": "done",
+      "attempts": 1,
+      "feedback": [],
+      "startedAt": "2026-12-27T11:55:21.311Z",
+      "completedAt": "2026-12-27T12:00:59.333Z",
+      "approvedAt": "2026-12-27T12:01:36.481Z",
+      "approvedBy": "user"
+    },
+    "plan": {
+      "status": "done",
+      "attempts": 1,
+      "feedback": [],
+      "startedAt": "2026-12-27T12:02:12.935Z",
+      "completedAt": "2026-12-27T12:06:40.873Z",
+      "approvedAt": "2026-12-27T12:07:10.092Z",
+      "approvedBy": "user"
+    },
+    "build": {
+      "status": "done",
+      "attempts": 1,
+      "feedback": [],
+      "startedAt": "2026-12-27T12:07:24.260Z",
+      "completedAt": "2026-12-27T12:17:18.920Z"
+    },
+    "verify": {
+      "status": "done",
+      "attempts": 1,
+      "feedback": [],
+      "startedAt": "2026-12-27T12:17:18.952Z",
+      "completedAt": "2026-12-27T12:17:54.436Z"
+    },
+    "review": {
+      "status": "done",
+      "attempts": 1,
+      "feedback": [],
+      "startedAt": "2026-12-27T12:17:54.468Z",
+      "completedAt": "2026-12-27T12:23:26.353Z"
+    },
+    "ship": {
+      "status": "in_progress",
+      "attempts": 1,
+      "feedback": [],
+      "startedAt": "2026-12-27T12:23:26.381Z"
+    }
+  },
+  "pr": null,
+  "history": [
+    {
+      "at": "2026-12-27T11:55:21.279Z",
+      "event": "created",
+      "stage": "spec",
+      "note": "Typed word exercises: keep the input focused when moving to the next word"
+    },
+    {
+      "at": "2026-12-27T11:55:21.312Z",
+      "event": "started",
+      "stage": "spec"
+    },
+    {
+      "at": "2026-12-27T12:00:59.334Z",
+      "event": "awaiting_approval",
+      "stage": "spec"
+    },
+    {
+      "at": "2026-12-27T12:01:36.482Z",
+      "event": "approved",
+      "stage": "spec",
+      "note": "user"
+    },
+    {
+      "at": "2026-12-27T12:02:12.935Z",
+      "event": "started",
+      "stage": "plan"
+    },
+    {
+      "at": "2026-12-27T12:06:40.874Z",
+      "event": "awaiting_approval",
+      "stage": "plan"
+    },
+    {
+      "at": "2026-12-27T12:07:10.093Z",
+      "event": "approved",
+      "stage": "plan",
+      "note": "user"
+    },
+    {
+      "at": "2026-12-27T12:07:24.260Z",
+      "event": "started",
+      "stage": "build"
+    },
+    {
+      "at": "2026-12-27T12:07:40.467Z",
+      "event": "base",
+      "stage": "build",
+      "note": "origin/staging"
+    },
+    {
+      "at": "2026-12-27T12:17:18.921Z",
+      "event": "completed",
+      "stage": "build"
+    },
+    {
+      "at": "2026-12-27T12:17:18.952Z",
+      "event": "started",
+      "stage": "verify"
+    },
+    {
+      "at": "2026-12-27T12:17:54.436Z",
+      "event": "completed",
+      "stage": "verify"
+    },
+    {
+      "at": "2026-12-27T12:17:54.468Z",
+      "event": "started",
+      "stage": "review"
+    },
+    {
+      "at": "2026-12-27T12:23:26.354Z",
+      "event": "completed",
+      "stage": "review"
+    },
+    {
+      "at": "2026-12-27T12:23:26.381Z",
+      "event": "started",
+      "stage": "ship"
+    }
+  ],
+  "baseRef": "origin/staging"
+}

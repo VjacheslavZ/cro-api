@@ -219,6 +219,13 @@
       "resetAndStart": "Скинути і почати знову",
       "back": "Назад"
     },
+    "cycleProgress": {
+      "percent": "{{percent}}%",
+      "count": "{{done}} / {{total}}",
+      "valueText": "{{percent}}%, пройдено {{done}} з {{total}}",
+      "typeLabel": "Прогрес: {{type}}",
+      "topicLabel": "Прогрес за темою: {{topic}}"
+    },
     "rules": {
       "show": "Показати правила",
       "title": "Правила"
@@ -300,6 +307,7 @@
       "translateInstruction": "Введіть хорватське слово:",
       "translatePlaceholder": "Введіть хорватське слово...",
       "correct": "Правильно!",
+      "correctAllMeanings": "Правильно! Усі значення: {{answer}}",
       "incorrect": "Неправильно. Правильна відповідь: {{answer}}",
       "noWords": "Спочатку додайте слова до словника, щоб почати практику",
       "results": "Практику завершено!",

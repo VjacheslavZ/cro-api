@@ -7,7 +7,7 @@ Each exercise type lives in a self-contained folder under `apps/web/src/features
 | Component | Callback | When it fires |
 |-----------|----------|---------------|
 | `LetterPickExercise` | `onAnswer(answer)` | Once, on "Next" button click after the word is fully assembled |
-| `TextInputExercise` | `onAnswer(answer)` | Once, after the user submits and sees the result |
+| `TextInputExercise` | `onAnswer(answer)` | Once, after the user submits and sees the result. Optional `acceptVariants` also accepts any one variant of the answer — see [Typed word answers](#typed-word-answers-translation-variants) |
 | `MatchingExercise` | `onComplete(answers[])` | Once, when all word–translation pairs are matched |
 | `BuildSentenceExercise` | `onAnswer(answer)` | Once, only on correct assembly (auto-fires after 1.5 s); incorrect resets to retry — `onAnswer` is never called with `isCorrect: false` |
 | `DictionaryReviewExercise` | `onAnswer({ wordId, rating })` | Once per card, after the user taps to reveal the translation and picks one of 4 rating buttons (Again/Hard/Good/Easy). Does **not** use the `itemId`/`givenAnswer`/`isCorrect` shape — emits the raw FSRS `rating` directly since the caller needs it for the finish-session request, not just a boolean. `revealed` state is controlled by the parent (`DictionaryReviewPage`) so it can reset between cards. |
@@ -23,11 +23,36 @@ Each exercise type lives in a self-contained folder under `apps/web/src/features
 A mobile browser closes the keyboard when the focused input is disabled or leaves the DOM, and iOS Safari reopens it only from a tap. `TextInputExercise` therefore:
 
 - never sets `disabled` after the check — it ignores typing (`aria-readonly`) so the input keeps focus; Enter after a wrong answer is handled only by the window listener;
+- focuses the input itself in its mount-only `useLayoutEffect`, not through `autoFocus`: React runs `autoFocus` only once, so after the StrictMode simulated unmount and remount (development only) the input would stay unfocused. The effect runs again on that remount and takes focus back, in the same commit phase as `autoFocus`; re-renders of the same item never call `focus()`, so they do not steal focus from a dialog or another control;
 - keeps focus on the input when Check / Next / Hint is pressed (`onMouseDown` → `preventDefault`);
-- in a `useLayoutEffect` cleanup (before React removes the input) calls `parkKeyboard()` from `src/shared/lib/keyboard-keeper.ts`: focus moves to a hidden input, and the next input's `autoFocus` takes it over, so the keyboard stays open from word to word and through the Learn Words spinner between steps 2 and 3;
+- in the same `useLayoutEffect`'s cleanup (before React removes the input) calls `parkKeyboard()` from `src/shared/lib/keyboard-keeper.ts`: focus moves to a hidden input, and the next input takes it over on mount, so the keyboard stays open from word to word and through the Learn Words spinner between steps 2 and 3;
 - turns off keyboard suggestions, autocorrect and auto-capitalization (they would give the answer away).
 
-Parking works only while the page has called `useKeyboardKeeper(enabled)` (`SessionPage`, `DictionaryPracticePage`, `LearnWordsSessionPage`, each enabled only for typed exercise types). Disarming — page unmount or a switch to a non-typed step such as matching — closes a parked keyboard; an unclaimed park is released after 5 s. The keyboard cannot be opened without a tap on iOS, so the first typed item after a non-typed step (step 1 letter-pick → step 2) still needs a tap on the input there; Android Chrome opens it from `autoFocus`.
+Parking works only while the page has called `useKeyboardKeeper(enabled)` (`SessionPage`, `DictionaryPracticePage`, `LearnWordsSessionPage`, each enabled only for typed exercise types). Disarming — page unmount or a switch to a non-typed step such as matching — closes a parked keyboard; an unclaimed park is released after 5 s. The keyboard cannot be opened without a tap on iOS, so the first typed item after a non-typed step (step 1 letter-pick → step 2) still needs a tap on the input there; Android Chrome opens it from the input's focus on mount.
+
+### Letter pick: Space key and error sound
+
+`LetterPickExercise` (`LearnWordsSessionPage` step 1, `DictionaryPracticePage`) picks tiles by click or by typing: a window `keydown` listener finds the first unused tile with the typed character. A phrase such as «a b» has a space tile, typed with Space.
+
+While the item is incomplete, a Space keydown (no Ctrl / Meta / Alt) always calls `preventDefault()`, so the page never scrolls, and then goes through the same tile lookup as any letter: it places the space when a space is expected, counts as a wrong pick when an unused space tile exists but another character is expected, and does nothing when no unused space tile is left. A focused `<button>` (the last clicked tile, Hint, Reset) is activated natively by Space, so one press could otherwise also pick that tile or apply the hint. Chromium and WebKit cancel that activation when the keydown default is prevented; Firefox activates on keyup. The component therefore also listens to `keyup` on `window` and prevents the default of the keyup that belongs to a Space keydown it consumed (`spaceHandledRef`), even if that keydown completed the word. Both listeners are removed on unmount. After completion Space is left alone, so it scrolls or activates the focused "Next" button as usual. Enter still activates the Hint, Reset and Stop buttons.
+
+Every wrong pick (click or keyboard, including an unexpected Space) plays `apps/web/src/assets/sounds/error.mp3` through `useSound(src)` (`src/shared/hooks/useSound.ts`). The hook creates one preloaded `HTMLAudioElement` per mounted component, restarts it from 0 on each `play()` (so rapid wrong picks each give an audible start), swallows playback failures (autoplay policy, no `Audio`), and pauses and drops the element on unmount. Correct picks, the hint, Reset and characters with no tile play nothing. The sound does not depend on `preferences.speechEnabled`, which only controls text-to-speech.
+
+Tests: Jest maps `.mp3` imports to `src/test-utils/fileMock.ts` (`'test-file-stub'`; the mapper entry must stay before `'^@/(.*)$'`), and `jest.setup.ts` stubs `HTMLMediaElement.prototype.play` / `pause`, which jsdom does not implement. Tests that assert on playback replace `window.Audio` with a fake via `jest.spyOn(window, 'Audio')`. `@testing-library/user-event` emulates only the Chromium / WebKit activation rule, so the Firefox keyup path is covered by a test that checks that the paired keyup is default-prevented.
+
+### Typed word answers: translation variants
+
+A dictionary word's translation (or its Croatian side) often holds several meanings in one string, for example «в настоящее время, сейчас». `TextInputExercise` takes an optional `acceptVariants` prop (default `false`). Only `DictionaryPracticePage` and `LearnWordsSessionPage` pass it, in both typed directions (word-to-translate and translate-to-word).
+
+With `acceptVariants`:
+
+- The answer is split into variants on `,`, `;` and `/` (`splitAnswerVariants` in `src/shared/lib/content-utils.ts`); each variant is trimmed and empty variants are ignored («сейчас, , теперь» → «сейчас», «теперь»). Parentheses get no special handling.
+- The input counts as correct when, after `normalizeAnswer` (trim + lowercase + NFC), it equals one variant or the whole original string (`isAnswerAccepted`). There is no fuzzy matching: a partial variant, a typo or a reordered combination («теперь сейчас») is incorrect.
+- The auto-check while typing fires on the first matching variant. When one variant is the start of another («сей, сейчас»), typing «сейчас» is already accepted at «сей», and `givenAnswer` is «сей».
+- The hint (`getHintInput`) extends the variant with the longest case-insensitive matching prefix; on a tie the earlier variant wins, so with no match it starts the first variant. A hint that completes a variant auto-checks the answer as incorrect, as any hint use does.
+- After a correct answer with more than one variant, the pages show `dictionary.practice.correctAllMeanings` ("Correct! All meanings: …") with the full original string; a single-variant answer keeps `dictionary.practice.correct`. The incorrect message still shows the full original string.
+
+The grammar exercises (`TypeTheAnswerExercise`, `FillInBlankExercise`) do not pass the prop and keep exact whole-answer matching; their hint follows the whole answer. There is no server-side check: the API still takes `isCorrect` from the client.
 
 ---
 
@@ -257,3 +282,53 @@ Entry point: a "Revision" card on `VocabularyPage.tsx`, shown only when `useDict
 - A per-review audit log (for future FSRS parameter optimization)
 - Push/reminder notifications for due cards
 - Admin-configurable FSRS parameters (request retention, etc.)
+
+---
+
+## Grammar Topic Progress
+
+### Overview
+
+Students see how far they are through the **current cycle** of a grammar topic: on every exercise-type card of `/exercises/:topicId` ("50%", "50 / 100", progress bar) and, as one figure across the topic's enabled types, on every topic card of `/exercises/grammar`. Correct and incorrect answers count the same (no mastery); only finished sessions mark items as seen (`markItemsSeen`), as before. The cycle logic itself is unchanged.
+
+### API
+
+Both routes are on `ExercisesController` behind `BetterAuthGuard`; the user always comes from the session (no user id parameter). Nothing is cached on the server, and the shared `content:topics` cache and the `GET /content/topics` shape are unchanged.
+
+```
+GET /exercises/progress            # TopicProgress[]: every active topic, ordered by sortOrder
+GET /exercises/progress/:topicId   # TopicProgress; 404 for an unknown, inactive or malformed id
+```
+
+Both answer 401 without a valid student session. Response types (`@cro/shared`):
+
+```ts
+interface ExerciseTypeProgress { exerciseType; done; total; percent }
+interface TopicProgress {
+  topicId; done; total; percent;          // aggregate over enabled types with total > 0
+  exerciseTypes: ExerciseTypeProgress[];  // every enabled type, including total = 0
+}
+```
+
+### Counting rules
+
+For a user, topic and exercise type T (`ProgressService.getAllTopicProgress` / `getTopicProgress`):
+
+- **total(T)** = items of type T that exist in the topic's item table now.
+- **done(T)** = those existing items with a `UserExerciseProgress` row for this user and type with `seenInCurrentCycle = true` and the same `topicId`. Progress rows of deleted items (orphans) or of items moved to another topic are ignored, never cleaned up. Added items count toward total, not done.
+- **percent** = `floor(done * 100 / total)`, 0 when total is 0; 100 only when done = total.
+- **Topic aggregate**: only enabled types (`ExerciseTopicType`) with total > 0 count; done and total are sums (weighted by items, not an average of percents). Disabled types are absent from `exerciseTypes`. total = 0 means "show nothing".
+- Reading creates no progress rows (`initializeProgressForTopic` is not called).
+
+`UserExerciseProgress.itemId` has no foreign key, so the counts come from one raw SQL aggregate (`prisma.$queryRaw` with bound parameters): enabled types `LEFT JOIN` a `UNION ALL` of the four item tables `LEFT JOIN` the user's seen progress rows, grouped by topic and type. Each request is two DB queries (the topic lookup + the aggregate) however many topics or items exist. The rules are covered against real PostgreSQL by `apps/api/src/modules/progress/progress-summary.db.spec.ts`, which runs only when `TEST_DATABASE_URL` is set (CI sets it; locally point it at the Docker DB only).
+
+### Frontend
+
+| File | Description |
+|------|-------------|
+| `api/exercises.ts` | `useGrammarProgress()` (key `['grammar-progress']`) and `useTopicGrammarProgress(topicId)` (key `['grammar-progress', topicId]`) |
+| `features/exercises/ui/CycleProgress.tsx` | Shadcn `Progress` (`role="progressbar"`, `aria-valuenow` = percent, translated `aria-valuetext`) with "N%" and "done / total" below it; strings from `exercises.cycleProgress.*` |
+| `features/exercises/TopicExercisesPage/ExerciseTypeCard.tsx` | Renders `CycleProgress` under the description when the type has total > 0 |
+| `features/exercises/ExercisesPage.tsx` | Renders the topic aggregate at the bottom of each topic card when total > 0 |
+
+The progress queries are independent of the topic queries: while loading or on error the cards render without progress, no skeleton or error alert. `useFinishSession` and `useResetCycle` invalidate `['grammar-progress']` on success (partial match covers every per-topic key), so the cards are up to date when the student returns without a reload, despite the global 5-minute `staleTime`. After a reset, `TopicExercisesPage` is still mounted and refetches immediately, so "0 / N" is cached before the auto-started session opens.
