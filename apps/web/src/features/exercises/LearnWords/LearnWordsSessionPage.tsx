@@ -8,6 +8,8 @@
  * IMPORTANT: fetchMe() is called only on the final step — calling it mid-session sets
  * auth.loading = true, which causes AuthGuard to unmount this component and lose all state.
  * Uses isStartingRef to prevent duplicate session starts in React 18 StrictMode.
+ * The typed steps accept any one variant of the answer (split on `,` `;` `/`) via
+ * `acceptVariants` and show a multi-variant answer in full after a correct answer.
  * @usedBy AppRouter (/exercises/vocabulary/learn/session)
  */
 import { useState, useEffect, useEffectEvent, useRef } from 'react';
@@ -27,6 +29,7 @@ import { Spinner } from '@/components/Spinner';
 import { Badge } from '@/components/ui/badge';
 import { Progress } from '@/components/ui/progress';
 import { useKeyboardKeeper } from '@/shared/hooks/useKeyboardKeeper.ts';
+import { splitAnswerVariants } from '@/shared/lib/content-utils.ts';
 
 import { useAppDispatch } from '../../../store';
 import { fetchMe } from '../../../api/auth';
@@ -237,6 +240,10 @@ export function LearnWordsSessionPage() {
 
   const prompt = reverseDirection ? currentItem.translation : currentItem.wordHr;
   const correctAnswer = reverseDirection ? currentItem.wordHr : currentItem.translation;
+  const correctMessage =
+    splitAnswerVariants(correctAnswer).length > 1
+      ? t('dictionary.practice.correctAllMeanings', { answer: correctAnswer })
+      : t('dictionary.practice.correct');
 
   return (
     <PageContainer size="sm" className="py-8">
@@ -274,6 +281,7 @@ export function LearnWordsSessionPage() {
           key={currentItem.wordId}
           itemId={currentItem.wordId}
           correctAnswer={correctAnswer}
+          acceptVariants
           placeholder={
             reverseDirection
               ? t('dictionary.practice.translatePlaceholder')
@@ -290,7 +298,7 @@ export function LearnWordsSessionPage() {
               <p className="mt-2 text-2xl">{prompt}</p>
             </div>
           }
-          correctMessage={t('dictionary.practice.correct')}
+          correctMessage={correctMessage}
           incorrectMessage={t('dictionary.practice.incorrect', { answer: correctAnswer })}
           onAnswer={handleAnswer}
         />
