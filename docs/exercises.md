@@ -23,11 +23,12 @@ Each exercise type lives in a self-contained folder under `apps/web/src/features
 A mobile browser closes the keyboard when the focused input is disabled or leaves the DOM, and iOS Safari reopens it only from a tap. `TextInputExercise` therefore:
 
 - never sets `disabled` after the check — it ignores typing (`aria-readonly`) so the input keeps focus; Enter after a wrong answer is handled only by the window listener;
+- focuses the input itself in its mount-only `useLayoutEffect`, not through `autoFocus`: React runs `autoFocus` only once, so after the StrictMode simulated unmount and remount (development only) the input would stay unfocused. The effect runs again on that remount and takes focus back, in the same commit phase as `autoFocus`; re-renders of the same item never call `focus()`, so they do not steal focus from a dialog or another control;
 - keeps focus on the input when Check / Next / Hint is pressed (`onMouseDown` → `preventDefault`);
-- in a `useLayoutEffect` cleanup (before React removes the input) calls `parkKeyboard()` from `src/shared/lib/keyboard-keeper.ts`: focus moves to a hidden input, and the next input's `autoFocus` takes it over, so the keyboard stays open from word to word and through the Learn Words spinner between steps 2 and 3;
+- in the same `useLayoutEffect`'s cleanup (before React removes the input) calls `parkKeyboard()` from `src/shared/lib/keyboard-keeper.ts`: focus moves to a hidden input, and the next input takes it over on mount, so the keyboard stays open from word to word and through the Learn Words spinner between steps 2 and 3;
 - turns off keyboard suggestions, autocorrect and auto-capitalization (they would give the answer away).
 
-Parking works only while the page has called `useKeyboardKeeper(enabled)` (`SessionPage`, `DictionaryPracticePage`, `LearnWordsSessionPage`, each enabled only for typed exercise types). Disarming — page unmount or a switch to a non-typed step such as matching — closes a parked keyboard; an unclaimed park is released after 5 s. The keyboard cannot be opened without a tap on iOS, so the first typed item after a non-typed step (step 1 letter-pick → step 2) still needs a tap on the input there; Android Chrome opens it from `autoFocus`.
+Parking works only while the page has called `useKeyboardKeeper(enabled)` (`SessionPage`, `DictionaryPracticePage`, `LearnWordsSessionPage`, each enabled only for typed exercise types). Disarming — page unmount or a switch to a non-typed step such as matching — closes a parked keyboard; an unclaimed park is released after 5 s. The keyboard cannot be opened without a tap on iOS, so the first typed item after a non-typed step (step 1 letter-pick → step 2) still needs a tap on the input there; Android Chrome opens it from the input's focus on mount.
 
 ### Typed word answers: translation variants
 
