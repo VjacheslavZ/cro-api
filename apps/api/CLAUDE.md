@@ -223,7 +223,12 @@ GET /content/topics/:topicId/items/:exerciseType  # items for a specific exercis
 POST /exercises/sessions              # create session, get items + correct answers
 POST /exercises/sessions/:id/finish  # submit results, award XP
 GET  /exercises/sessions/:id         # get session data (includes correct answers)
+POST /exercises/cycle-reset          # { topicId, exerciseType } start a new cycle
+GET  /exercises/progress             # TopicProgress[] for every active topic (sortOrder), current user only
+GET  /exercises/progress/:topicId    # TopicProgress for one active topic; 404 unknown/inactive/malformed id
 ```
+
+`TopicProgress` (`@cro/shared`) is `{ topicId, done, total, percent, exerciseTypes: [{ exerciseType, done, total, percent }] }`. `exerciseTypes` lists every enabled type (including ones with 0 items); the topic figures sum only enabled types with total > 0, and `percent = floor(done * 100 / total)` (0 when total is 0). Both progress routes need a student session (`BetterAuthGuard`, 401 otherwise), take the user from the session only, and are not cached on the server (per user; the shared `content:topics` cache never holds progress).
 
 **Session resume strategy**: If the app closes mid-session, the session is restarted from scratch. No partial progress is persisted server-side. The `GET /exercises/sessions/:id` endpoint returns session metadata and correct answers, but not prior user responses. Abandoned sessions (status = `IN_PROGRESS` with no activity) can be cleaned up via a scheduled job.
 
@@ -335,6 +340,8 @@ On session finish -> bulk markItemsSeen() -> seenInCurrentCycle = true for all a
 
 **Note**: `itemId` in `UserExerciseProgress` is a generic string (no FK) since items live in different tables per exercise type. Validation happens at the application layer.
 
+**Progress counts** (`ProgressService.getAllTopicProgress` / `getTopicProgress`, read-only): `total` = items of the type that exist in the topic now; `done` = those of them with a progress row for the user with `seenInCurrentCycle = true` and the same `topicId`. Orphaned rows (deleted items, items moved to another topic) are ignored, never deleted; new items count toward total only. Because `itemId` has no FK, this is one raw SQL aggregate (`$queryRaw` with bound parameters: enabled types → `UNION ALL` of the four item tables → user's seen progress rows) plus one topic query: two DB queries per request regardless of topic or item count. See `docs/exercises.md` → Grammar Topic Progress.
+
 ---
 
 ## Prisma Commands
@@ -353,6 +360,14 @@ Or from monorepo root:
 npm run -w cro-api prisma:migrate
 npm run -w cro-api prisma:generate
 npm run -w cro-api seed
+```
+
+### Database-backed tests
+
+`*.db.spec.ts` files (today `src/modules/progress/progress-summary.db.spec.ts`) run against a real PostgreSQL only when `TEST_DATABASE_URL` is set, and are skipped otherwise (in CI a missing variable fails the run). They create rows with a random `progress-test-` suffix and delete them afterwards. Run them locally against the Docker DB only, never a shared or production database or the `infra/db/tunnel.sh` tunnel:
+
+```bash
+TEST_DATABASE_URL=postgresql://cro:cro_dev_password@localhost:5666/cro_grammar?schema=public npm test -w cro-api
 ```
 
 ### Migration Safety Rules

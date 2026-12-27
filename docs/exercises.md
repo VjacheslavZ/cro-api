@@ -271,3 +271,53 @@ Entry point: a "Revision" card on `VocabularyPage.tsx`, shown only when `useDict
 - A per-review audit log (for future FSRS parameter optimization)
 - Push/reminder notifications for due cards
 - Admin-configurable FSRS parameters (request retention, etc.)
+
+---
+
+## Grammar Topic Progress
+
+### Overview
+
+Students see how far they are through the **current cycle** of a grammar topic: on every exercise-type card of `/exercises/:topicId` ("50%", "50 / 100", progress bar) and, as one figure across the topic's enabled types, on every topic card of `/exercises/grammar`. Correct and incorrect answers count the same (no mastery); only finished sessions mark items as seen (`markItemsSeen`), as before. The cycle logic itself is unchanged.
+
+### API
+
+Both routes are on `ExercisesController` behind `BetterAuthGuard`; the user always comes from the session (no user id parameter). Nothing is cached on the server, and the shared `content:topics` cache and the `GET /content/topics` shape are unchanged.
+
+```
+GET /exercises/progress            # TopicProgress[]: every active topic, ordered by sortOrder
+GET /exercises/progress/:topicId   # TopicProgress; 404 for an unknown, inactive or malformed id
+```
+
+Both answer 401 without a valid student session. Response types (`@cro/shared`):
+
+```ts
+interface ExerciseTypeProgress { exerciseType; done; total; percent }
+interface TopicProgress {
+  topicId; done; total; percent;          // aggregate over enabled types with total > 0
+  exerciseTypes: ExerciseTypeProgress[];  // every enabled type, including total = 0
+}
+```
+
+### Counting rules
+
+For a user, topic and exercise type T (`ProgressService.getAllTopicProgress` / `getTopicProgress`):
+
+- **total(T)** = items of type T that exist in the topic's item table now.
+- **done(T)** = those existing items with a `UserExerciseProgress` row for this user and type with `seenInCurrentCycle = true` and the same `topicId`. Progress rows of deleted items (orphans) or of items moved to another topic are ignored, never cleaned up. Added items count toward total, not done.
+- **percent** = `floor(done * 100 / total)`, 0 when total is 0; 100 only when done = total.
+- **Topic aggregate**: only enabled types (`ExerciseTopicType`) with total > 0 count; done and total are sums (weighted by items, not an average of percents). Disabled types are absent from `exerciseTypes`. total = 0 means "show nothing".
+- Reading creates no progress rows (`initializeProgressForTopic` is not called).
+
+`UserExerciseProgress.itemId` has no foreign key, so the counts come from one raw SQL aggregate (`prisma.$queryRaw` with bound parameters): enabled types `LEFT JOIN` a `UNION ALL` of the four item tables `LEFT JOIN` the user's seen progress rows, grouped by topic and type. Each request is two DB queries (the topic lookup + the aggregate) however many topics or items exist. The rules are covered against real PostgreSQL by `apps/api/src/modules/progress/progress-summary.db.spec.ts`, which runs only when `TEST_DATABASE_URL` is set (CI sets it; locally point it at the Docker DB only).
+
+### Frontend
+
+| File | Description |
+|------|-------------|
+| `api/exercises.ts` | `useGrammarProgress()` (key `['grammar-progress']`) and `useTopicGrammarProgress(topicId)` (key `['grammar-progress', topicId]`) |
+| `features/exercises/ui/CycleProgress.tsx` | Shadcn `Progress` (`role="progressbar"`, `aria-valuenow` = percent, translated `aria-valuetext`) with "N%" and "done / total" below it; strings from `exercises.cycleProgress.*` |
+| `features/exercises/TopicExercisesPage/ExerciseTypeCard.tsx` | Renders `CycleProgress` under the description when the type has total > 0 |
+| `features/exercises/ExercisesPage.tsx` | Renders the topic aggregate at the bottom of each topic card when total > 0 |
+
+The progress queries are independent of the topic queries: while loading or on error the cards render without progress, no skeleton or error alert. `useFinishSession` and `useResetCycle` invalidate `['grammar-progress']` on success (partial match covers every per-topic key), so the cards are up to date when the student returns without a reload, despite the global 5-minute `staleTime`. After a reset, `TopicExercisesPage` is still mounted and refetches immediately, so "0 / N" is cached before the auto-started session opens.
