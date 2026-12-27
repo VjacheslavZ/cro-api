@@ -60,6 +60,8 @@ export function LetterPickExercise({
   const { play: playErrorSound } = useSound(errorSoundUrl);
   const flashTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const advanceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // True between a Space keydown this exercise consumed and its keyup.
+  const spaceHandledRef = useRef(false);
 
   const [placed, setPlaced] = useState<string[]>([]);
   const [pool, setPool] = useState<PoolLetter[]>(() => buildPool(wordHr));
@@ -108,15 +110,34 @@ export function LetterPickExercise({
   const handleKeyDown = useEffectEvent((e: KeyboardEvent) => {
     if (isComplete) return;
     if (e.key.length !== 1 || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === ' ') {
+      // Space types a space character: no page scroll, and no native activation of a
+      // focused button (Chromium/WebKit cancel it when the keydown default is prevented).
+      e.preventDefault();
+      spaceHandledRef.current = true;
+    }
     const typedChar = e.key.toLowerCase();
     const letter = pool.find((l) => !l.used && l.char === typedChar);
     if (letter) processLetter(letter);
   });
 
+  const handleKeyUp = useEffectEvent((e: KeyboardEvent) => {
+    if (e.key !== ' ' || !spaceHandledRef.current) return;
+    // Paired with a consumed Space keydown (even one that completed the word). Firefox
+    // activates a focused button on keyup, so cancel that default too.
+    spaceHandledRef.current = false;
+    e.preventDefault();
+  });
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => handleKeyDown(e);
+    const onKeyUp = (e: KeyboardEvent) => handleKeyUp(e);
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+    };
   }, []);
 
   const handleHint = () => {

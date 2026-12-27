@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { act, fireEvent, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import type { PoolLetter } from './helpers';
@@ -304,6 +304,213 @@ describe('LetterPickExercise', () => {
       // @ts-expect-error -- simulate an environment without HTMLAudioElement
       delete window.Audio;
       await runErroredFlow();
+    });
+  });
+
+  describe('Space key', () => {
+    let audio: ReturnType<typeof installFakeAudio>;
+    const originalAudio = window.Audio;
+
+    beforeEach(() => {
+      audio = installFakeAudio();
+    });
+
+    afterEach(() => {
+      jest.restoreAllMocks();
+      window.Audio = originalAudio;
+    });
+
+    // Pool for "a b": a(0), ' '(1), b(2), z(999).
+    const getSpaceTile = () => {
+      const tile = screen.getAllByRole('button').find((b) => b.textContent === ' ');
+      if (!tile) throw new Error('space tile not found');
+      return tile;
+    };
+    const emptySlots = () => screen.queryAllByText('_').length;
+
+    it('prevents the default of Space keydown while incomplete, wherever focus is', () => {
+      const kruh = renderWithProviders(
+        <LetterPickExercise
+          itemId="item1"
+          wordHr="kruh"
+          translation="bread"
+          onAnswer={jest.fn()}
+        />,
+      );
+      expect(fireEvent.keyDown(document.body, { key: ' ' })).toBe(false);
+      const z = screen.getByRole('button', { name: 'Z' });
+      act(() => z.focus());
+      expect(fireEvent.keyDown(z, { key: ' ' })).toBe(false);
+      // Unchanged keys: Space with a modifier and letter keys keep their default.
+      expect(fireEvent.keyDown(document.body, { key: ' ', ctrlKey: true })).toBe(true);
+      expect(fireEvent.keyDown(document.body, { key: 'k' })).toBe(true);
+      kruh.unmount();
+
+      renderWithProviders(
+        <LetterPickExercise itemId="item2" wordHr="a b" translation="x y" onAnswer={jest.fn()} />,
+      );
+      expect(fireEvent.keyDown(document.body, { key: ' ' })).toBe(false);
+      const zTile = screen.getByRole('button', { name: 'Z' });
+      act(() => zTile.focus());
+      expect(fireEvent.keyDown(zTile, { key: ' ' })).toBe(false);
+    });
+
+    it('Space with a focused tile places exactly one space and does not activate the tile', async () => {
+      const user = userEvent.setup();
+      renderWithProviders(
+        <LetterPickExercise itemId="item1" wordHr="a b" translation="x y" onAnswer={jest.fn()} />,
+      );
+
+      await user.click(screen.getByRole('button', { name: 'A' }));
+      expect(emptySlots()).toBe(2);
+
+      const z = screen.getByRole('button', { name: 'Z' });
+      act(() => z.focus());
+      await user.keyboard(' ');
+
+      expect(emptySlots()).toBe(1);
+      expect(screen.getByRole('button', { name: 'Z' })).not.toHaveClass('border-destructive');
+      expect(audio.playCount()).toBe(0);
+
+      await user.click(screen.getByRole('button', { name: 'B' }));
+      expect(screen.getByText('Perfect! No mistakes!')).toBeInTheDocument();
+    });
+
+    it('Space with the Hint button focused does not apply the hint', async () => {
+      const user = userEvent.setup();
+      renderWithProviders(
+        <LetterPickExercise itemId="item1" wordHr="a b" translation="x y" onAnswer={jest.fn()} />,
+      );
+
+      await user.click(screen.getByRole('button', { name: 'A' }));
+      const hint = screen.getByRole('button', { name: /Hint/i });
+      act(() => hint.focus());
+      await user.keyboard(' ');
+
+      expect(emptySlots()).toBe(1);
+      expect(screen.getByRole('button', { name: 'B' })).toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', { name: 'B' }));
+      expect(screen.getByText('Perfect! No mistakes!')).toBeInTheDocument();
+    });
+
+    it('cancels the keyup default of a handled Space press (Firefox activation path)', async () => {
+      const user = userEvent.setup();
+      renderWithProviders(
+        <LetterPickExercise itemId="item1" wordHr="a b" translation="x y" onAnswer={jest.fn()} />,
+      );
+
+      await user.click(screen.getByRole('button', { name: 'A' }));
+      const z = screen.getByRole('button', { name: 'Z' });
+      act(() => z.focus());
+
+      expect(fireEvent.keyDown(z, { key: ' ' })).toBe(false);
+      expect(fireEvent.keyUp(z, { key: ' ' })).toBe(false);
+    });
+
+    it('Space when a space tile exists but is not expected counts as a wrong pick', async () => {
+      const onAnswer = jest.fn();
+      const user = userEvent.setup();
+      renderWithProviders(
+        <LetterPickExercise itemId="item1" wordHr="a b" translation="x y" onAnswer={onAnswer} />,
+      );
+
+      expect(fireEvent.keyDown(document.body, { key: ' ' })).toBe(false);
+      fireEvent.keyUp(document.body, { key: ' ' });
+
+      expect(getSpaceTile()).toHaveClass('border-destructive');
+      expect(audio.playCount()).toBe(1);
+      expect(emptySlots()).toBe(3);
+
+      await user.click(screen.getByRole('button', { name: 'A' }));
+      await user.click(getSpaceTile());
+      await user.click(screen.getByRole('button', { name: 'B' }));
+      expect(screen.getByText('Completed with errors')).toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', { name: /Next/i }));
+      expect(onAnswer).toHaveBeenCalledWith({
+        itemId: 'item1',
+        givenAnswer: 'a b',
+        isCorrect: false,
+      });
+    });
+
+    it('Space with no unused space tile does nothing but still prevents scroll', async () => {
+      const user = userEvent.setup();
+      const kruh = renderWithProviders(
+        <LetterPickExercise
+          itemId="item1"
+          wordHr="kruh"
+          translation="bread"
+          onAnswer={jest.fn()}
+        />,
+      );
+
+      expect(fireEvent.keyDown(document.body, { key: ' ' })).toBe(false);
+      fireEvent.keyUp(document.body, { key: ' ' });
+      expect(emptySlots()).toBe(4);
+      expect(audio.playCount()).toBe(0);
+      await completeKruh(user);
+      expect(screen.getByText('Perfect! No mistakes!')).toBeInTheDocument();
+      kruh.unmount();
+
+      renderWithProviders(
+        <LetterPickExercise itemId="item2" wordHr="a b" translation="x y" onAnswer={jest.fn()} />,
+      );
+      await user.click(screen.getByRole('button', { name: 'A' }));
+      await user.click(getSpaceTile());
+      expect(emptySlots()).toBe(1);
+
+      expect(fireEvent.keyDown(document.body, { key: ' ' })).toBe(false);
+      fireEvent.keyUp(document.body, { key: ' ' });
+      expect(emptySlots()).toBe(1);
+      expect(audio.playCount()).toBe(0);
+
+      await user.click(screen.getByRole('button', { name: 'B' }));
+      expect(screen.getByText('Perfect! No mistakes!')).toBeInTheDocument();
+    });
+
+    it('after completion Space is left to the browser', async () => {
+      const onAnswer = jest.fn();
+      const user = userEvent.setup();
+      renderWithProviders(
+        <LetterPickExercise itemId="item1" wordHr="kruh" translation="bread" onAnswer={onAnswer} />,
+      );
+
+      await user.click(screen.getByRole('button', { name: 'Z' }));
+      await completeKruh(user);
+      const next = screen.getByRole('button', { name: /Next/i });
+      expect(audio.playCount()).toBe(1);
+
+      expect(fireEvent.keyDown(document.body, { key: ' ' })).toBe(true);
+      expect(fireEvent.keyUp(document.body, { key: ' ' })).toBe(true);
+
+      act(() => next.focus());
+      await user.keyboard(' ');
+
+      expect(onAnswer).toHaveBeenCalledWith({
+        itemId: 'item1',
+        givenAnswer: 'kruh',
+        isCorrect: false,
+      });
+      expect(audio.playCount()).toBe(1);
+    });
+
+    it('removes the window key listeners on unmount', () => {
+      const removeSpy = jest.spyOn(window, 'removeEventListener');
+      const { unmount } = renderWithProviders(
+        <LetterPickExercise
+          itemId="item1"
+          wordHr="kruh"
+          translation="bread"
+          onAnswer={jest.fn()}
+        />,
+      );
+
+      unmount();
+
+      const removed = removeSpy.mock.calls.map(([type]) => type);
+      expect(removed).toEqual(expect.arrayContaining(['keydown', 'keyup']));
     });
   });
 });
