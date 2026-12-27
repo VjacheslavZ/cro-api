@@ -219,6 +219,13 @@
       "resetAndStart": "Сбросить и начать заново",
       "back": "Назад"
     },
+    "cycleProgress": {
+      "percent": "{{percent}}%",
+      "count": "{{done}} / {{total}}",
+      "valueText": "{{percent}}%, пройдено {{done}} из {{total}}",
+      "typeLabel": "Прогресс: {{type}}",
+      "topicLabel": "Прогресс по теме: {{topic}}"
+    },
     "rules": {
       "show": "Показать правила",
       "title": "Правила"
