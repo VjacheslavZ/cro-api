@@ -178,6 +178,9 @@ describe.each(RENDER_MODES)('DictionaryPracticePage focus (%s)', (_label, Wrappe
   });
 
   it('opening the stop dialog does not pull focus back to the input', async () => {
+    // Checks the stop dialog flow on the page. The alert dialog moves focus into itself
+    // anyway, so this does not isolate re-render focus stealing: the guard for AC-8 is
+    // "does not pull focus back when the same item re-renders" in TextInputExercise.test.tsx.
     const user = userEvent.setup();
     renderPractice(FOCUS_ITEMS, 'word-to-translate', Wrapper);
 

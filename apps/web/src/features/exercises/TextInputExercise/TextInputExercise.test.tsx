@@ -508,12 +508,16 @@ describe('TextInputExercise focus hand-off between items (without StrictMode)', 
     await user.keyboard('xyz{Enter}');
     const nextButton = screen.getByRole('button', { name: 'Next' });
 
+    // fireEvent is synchronous and wrapped in act, unlike user.click, whose async wrapper
+    // awaits a setTimeout(0) after the action. Nothing is awaited between the click and the
+    // assertions below, so a focus() deferred to a timer or animation frame would fail them.
     const { log, dispose } = recordFocusEvents();
-    await user.click(nextButton);
+    fireEvent.mouseDown(nextButton);
+    fireEvent.click(nextButton);
     dispose();
 
-    // Asserted right after the click: no timer or animation frame has run in between.
     const newInput = screen.getByPlaceholderText('Answer 2...');
+    expect(document.activeElement).toBe(newInput);
     const focusIns = log.filter((e) => e.type === 'focusin');
     expect(focusIns.map((e) => e.target)).toHaveLength(2);
     expect(isKeyboardKeeper(focusIns[0].target as Element)).toBe(true);
