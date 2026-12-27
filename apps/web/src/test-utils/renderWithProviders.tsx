@@ -1,6 +1,7 @@
 import type { ReactElement } from 'react';
 import { render } from '@testing-library/react';
 import { configureStore } from '@reduxjs/toolkit';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Provider } from 'react-redux';
 import { MemoryRouter, type InitialEntry } from 'react-router-dom';
 
@@ -12,7 +13,7 @@ import '../i18n';
 export function renderWithProviders(
   ui: ReactElement,
   preloadedState?: Partial<RootState>,
-  options?: { initialEntries?: InitialEntry[] },
+  options?: { initialEntries?: InitialEntry[]; queryClient?: QueryClient },
 ) {
   const store = configureStore({
     reducer: {
@@ -22,11 +23,18 @@ export function renderWithProviders(
     preloadedState: preloadedState as RootState | undefined,
   });
 
+  const queryClient =
+    options?.queryClient ??
+    new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+
   return {
     store,
+    queryClient,
     ...render(
       <Provider store={store}>
-        <MemoryRouter initialEntries={options?.initialEntries}>{ui}</MemoryRouter>
+        <QueryClientProvider client={queryClient}>
+          <MemoryRouter initialEntries={options?.initialEntries}>{ui}</MemoryRouter>
+        </QueryClientProvider>
       </Provider>,
     ),
   };
