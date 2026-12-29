@@ -207,6 +207,28 @@ describe('SpeedQuizPage', () => {
     ]);
   });
 
+  it.each([
+    ['is still pending', () => new Promise(() => {})],
+    ['failed', () => Promise.reject(new Error('Network Error'))],
+  ])(
+    'submits once when the stop dialog is cancelled after a finish request that %s',
+    async (_label, finish) => {
+      mockedApiClient.post.mockImplementation(finish);
+      const items = ITEMS.slice(0, 1);
+      renderQuiz(items);
+      await answer(items, true);
+      expect(mockedApiClient.post).toHaveBeenCalledTimes(1);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Stop' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      await wait(2000);
+
+      expect(mockedApiClient.post.mock.calls.map(([url]) => url)).toEqual([
+        '/dictionary/practice/sessions/s1/finish',
+      ]);
+    },
+  );
+
   it('sends no finish request when the student stops the quiz', async () => {
     renderQuiz(ITEMS);
     await answer(ITEMS, true);

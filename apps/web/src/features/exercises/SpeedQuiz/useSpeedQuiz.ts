@@ -45,6 +45,8 @@ export function useSpeedQuiz(
   const errorMapRef = useRef<Map<string, number>>(new Map());
   const outcomesRef = useRef<SpeedQuizOutcome[]>([]);
   const answersRef = useRef<{ wordId: string; givenAnswer: string; isCorrect: boolean }[]>([]);
+  /** Set by the only submit and never released, not even on failure: the server may have saved it. */
+  const submittedRef = useRef(false);
 
   const currentItem = queue[currentIndex] ?? null;
   const [options, setOptions] = useState<string[]>(() =>
@@ -97,6 +99,9 @@ export function useSpeedQuiz(
       setRetryQueue([]);
       setCurrentIndex(0);
     } else {
+      // Closing the stop dialog after the submit restarts the delay and leads here again
+      if (submittedRef.current) return;
+      submittedRef.current = true;
       void handleSubmit();
       return;
     }
