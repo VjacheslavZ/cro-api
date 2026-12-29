@@ -241,6 +241,16 @@ export class DictionaryController {
     return this.practiceService.finishSession(user.id, id, dto);
   }
 
+  @Post('practice/speed-quiz/cycle-reset')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({
+    summary: 'Reset the Speed Quiz cycle',
+    description: "Makes all of the student's passed words available in Speed Quiz again.",
+  })
+  async resetSpeedQuizCycle(@CurrentUser() user: UserPayload) {
+    await this.practiceService.resetSpeedQuizCycle(user.id);
+  }
+
   // --- Revision (FSRS) ---
 
   @Get('review/due-count')

@@ -368,4 +368,16 @@ export class DictionaryPracticeService {
       longestStreak: gamification.longestStreak,
     };
   }
+
+  /**
+   * Starts a new Speed Quiz cycle: every word of the student becomes unpassed. Percents,
+   * attempts, review cards, XP and streak do not change.
+   * @param userId - The authenticated user's ID
+   */
+  async resetSpeedQuizCycle(userId: string): Promise<void> {
+    await this.prisma.dictionaryWordProgress.updateMany({
+      where: { word: { userId }, speedQuizPassed: true },
+      data: { speedQuizPassed: false },
+    });
+  }
 }

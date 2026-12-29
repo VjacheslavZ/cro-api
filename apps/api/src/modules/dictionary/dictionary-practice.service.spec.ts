@@ -733,4 +733,18 @@ describe('DictionaryPracticeService', () => {
       });
     });
   });
+
+  describe('resetSpeedQuizCycle', () => {
+    it('should clear only the passed flag, only for words of the user, in one statement', async () => {
+      await service.resetSpeedQuizCycle('user1');
+
+      assert.equal(prisma.dictionaryWordProgress.updateMany.mock.callCount(), 1);
+      assert.deepEqual(prisma.dictionaryWordProgress.updateMany.mock.calls[0].arguments, [
+        {
+          where: { word: { userId: 'user1' }, speedQuizPassed: true },
+          data: { speedQuizPassed: false },
+        },
+      ]);
+    });
+  });
 });
