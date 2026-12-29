@@ -652,6 +652,20 @@ describe('DictionaryPracticeService', () => {
         assert.equal(prisma.dictionaryPracticeSession.update.mock.callCount(), 1);
       });
 
+      it('should mark words and complete the session when speedQuizOutcomes is null', async () => {
+        mockSession(true);
+
+        // null passes @IsOptional(), so it reaches the service
+        await service.finishSession('user1', 'session1', {
+          answers: [answer('word1', true)],
+          speedQuizOutcomes: null,
+        } as unknown as FinishPracticeDto);
+
+        const { where } = prisma.dictionaryWordProgress.updateMany.mock.calls[0].arguments[0];
+        assert.deepEqual(where.wordId, { in: ['word1'] });
+        assert.equal(prisma.dictionaryPracticeSession.update.mock.callCount(), 1);
+      });
+
       for (const exerciseType of ['word-to-translate', undefined]) {
         it(`should mark nothing in another session with exerciseType ${exerciseType}`, async () => {
           mockSession(false);

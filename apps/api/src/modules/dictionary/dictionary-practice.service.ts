@@ -34,9 +34,10 @@ function getProgressColumn(exerciseType: string): ProgressColumn {
 }
 
 /** Words with a correct answer on the first try or the retry, except those reset to 0. */
-function getPassedWordIds({ answers, speedQuizOutcomes = [] }: FinishPracticeDto): string[] {
+function getPassedWordIds({ answers, speedQuizOutcomes }: FinishPracticeDto): string[] {
+  // `??` and not a default value: @IsOptional() also lets null through
   const failed = new Set(
-    speedQuizOutcomes.filter((o) => o.progressTarget === 0).map((o) => o.wordId),
+    (speedQuizOutcomes ?? []).filter((o) => o.progressTarget === 0).map((o) => o.wordId),
   );
   const passed = answers.filter((a) => a.isCorrect && !failed.has(a.wordId)).map((a) => a.wordId);
   return [...new Set(passed)];
