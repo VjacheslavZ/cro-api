@@ -48,7 +48,6 @@ export function useSpeedQuiz(allItems: DictionaryPracticeItem[], sessionId: stri
   const errorMapRef = useRef<Map<string, number>>(new Map());
   const outcomesRef = useRef<SpeedQuizOutcome[]>([]);
   const answersRef = useRef<{ wordId: string; givenAnswer: string; isCorrect: boolean }[]>([]);
-  const advanceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const currentItem = queue[currentIndex] ?? null;
   const [options, setOptions] = useState<string[]>(() =>
@@ -61,12 +60,6 @@ export function useSpeedQuiz(allItems: DictionaryPracticeItem[], sessionId: stri
   });
   useEffect(() => {
     speakFirstQuestion();
-  }, []);
-
-  useEffect(() => {
-    return () => {
-      if (advanceTimerRef.current) clearTimeout(advanceTimerRef.current);
-    };
   }, []);
 
   const handleSubmit = useCallback(async () => {
@@ -92,7 +85,10 @@ export function useSpeedQuiz(allItems: DictionaryPracticeItem[], sessionId: stri
     }
   }, [sessionId, finishSession, dispatch, navigate]);
 
-  const advanceToNext = useCallback(() => {
+  // An effect event so the delay below always sees the current retry queue. A timer started in
+  // handleAnswer would miss the word that answer has just queued, and a word failed on the last
+  // question would never get its retry.
+  const advanceToNext = useEffectEvent(() => {
     const nextIndex = currentIndex + 1;
     let nextItem: DictionaryPracticeItem;
     if (nextIndex < queue.length) {
@@ -112,7 +108,16 @@ export function useSpeedQuiz(allItems: DictionaryPracticeItem[], sessionId: stri
     setSelectedAnswer(null);
     setTimeLeft(QUESTION_SECONDS);
     speak(nextItem.wordHr);
-  }, [currentIndex, queue, retryQueue, allItems, speak, handleSubmit]);
+  });
+
+  // Show the result for a moment, then move on. Unmounting clears the pending timer.
+  const answeredCorrectly = selectedAnswer === currentItem?.translation;
+  useEffect(() => {
+    if (phase !== 'result') return;
+    const delay = answeredCorrectly ? CORRECT_ADVANCE_MS : WRONG_ADVANCE_MS;
+    const timer = setTimeout(() => advanceToNext(), delay);
+    return () => clearTimeout(timer);
+  }, [phase, answeredCorrectly]);
 
   const handleAnswer = useCallback(
     (answer: string | null) => {
@@ -138,11 +143,8 @@ export function useSpeedQuiz(allItems: DictionaryPracticeItem[], sessionId: stri
           }
         }
       }
-
-      const delay = isCorrect ? CORRECT_ADVANCE_MS : WRONG_ADVANCE_MS;
-      advanceTimerRef.current = setTimeout(() => advanceToNext(), delay);
     },
-    [phase, currentItem, advanceToNext],
+    [phase, currentItem],
   );
 
   // Time is up — counts as a wrong answer. An effect event so the countdown below always
