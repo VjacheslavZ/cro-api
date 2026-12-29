@@ -386,6 +386,9 @@ model DictionaryWordProgress {
   letterPickPercent      Int @default(0)
   matchingPercent        Int @default(0)
 
+  /// Passed in the student's current Speed Quiz cycle; cleared only by the cycle reset.
+  speedQuizPassed Boolean @default(false)
+
   user User               @relation(fields: [userId], references: [id], onDelete: Cascade)
   word UserDictionaryWord @relation(fields: [wordId], references: [id], onDelete: Cascade)
 
@@ -454,6 +457,8 @@ model DictionaryPracticeSession {
   xpEarned       Int           @default(0)
   createdAt      DateTime      @default(now())
   completedAt    DateTime?
+  /// Set by the server when the session is started as a Speed Quiz.
+  isSpeedQuiz    Boolean       @default(false)
 
   user    User                        @relation(fields: [userId], references: [id], onDelete: Cascade)
   answers DictionaryPracticeAnswer[]
