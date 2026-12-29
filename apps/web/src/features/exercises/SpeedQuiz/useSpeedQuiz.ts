@@ -7,30 +7,26 @@ import { fetchMe } from '@/api/auth.ts';
 import { useFinishDictionaryPractice } from '@/api/dictionary.ts';
 import { useSpeech } from '@/shared/hooks/useSpeech.ts';
 
+import { shuffle } from '../LetterPickExercise/helpers';
+import { buildOptions } from './buildOptions';
+
 export type Phase = 'answering' | 'result';
 
 export const QUESTION_SECONDS = 5;
 const CORRECT_ADVANCE_MS = 1000;
 const WRONG_ADVANCE_MS = 2000;
 
-function shuffle<T>(arr: T[]): T[] {
-  const a = [...arr];
-  for (let i = a.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [a[i], a[j]] = [a[j], a[i]];
-  }
-  return a;
-}
-
-function buildOptions(current: DictionaryPracticeItem, all: DictionaryPracticeItem[]): string[] {
-  const others = all.filter((w) => w.wordId !== current.wordId);
-  const distractors = shuffle(others)
-    .slice(0, 2)
-    .map((w) => w.translation);
-  return shuffle([current.translation, ...distractors]);
-}
-
-export function useSpeedQuiz(allItems: DictionaryPracticeItem[], sessionId: string) {
+/**
+ * Runs one Speed Quiz: question queue, countdown, one retry per word and the final submit.
+ * @param allItems - Words of the quiz
+ * @param sessionId - The practice session to finish
+ * @param distractorPool - Translations to take wrong options from
+ */
+export function useSpeedQuiz(
+  allItems: DictionaryPracticeItem[],
+  sessionId: string,
+  distractorPool: string[],
+) {
   const navigate = useNavigate();
   const dispatch = useAppDispatch();
   const finishSession = useFinishDictionaryPractice();
@@ -51,7 +47,7 @@ export function useSpeedQuiz(allItems: DictionaryPracticeItem[], sessionId: stri
 
   const currentItem = queue[currentIndex] ?? null;
   const [options, setOptions] = useState<string[]>(() =>
-    currentItem ? buildOptions(currentItem, allItems) : [],
+    currentItem ? buildOptions(currentItem.translation, distractorPool) : [],
   );
 
   // Speak the first question once on mount; later questions are spoken in advanceToNext.
@@ -103,7 +99,7 @@ export function useSpeedQuiz(allItems: DictionaryPracticeItem[], sessionId: stri
       void handleSubmit();
       return;
     }
-    setOptions(buildOptions(nextItem, allItems));
+    setOptions(buildOptions(nextItem.translation, distractorPool));
     setPhase('answering');
     setSelectedAnswer(null);
     setTimeLeft(QUESTION_SECONDS);

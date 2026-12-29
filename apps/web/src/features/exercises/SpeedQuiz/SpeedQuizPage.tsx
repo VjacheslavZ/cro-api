@@ -2,6 +2,8 @@
  * @module SpeedQuizPage
  * @description Speed Quiz exercise: tests retention of fully-learned words under time pressure.
  * Shows a Croatian word + 3 answer options with a 5-second countdown per question.
+ * Wrong options come from `distractorPool`, which covers all learned words, so a quiz of one
+ * or two words still has three options.
  * Correct → stays at 100% progress, auto-advance 1s.
  * Incorrect/timeout → word added to retry queue, auto-advance 2s.
  * Second failure → word progress reset to 0% for all 4 exercise types.
@@ -25,6 +27,8 @@ interface LocationState {
   items: DictionaryPracticeItem[];
   totalQuestions: number;
   sessionId: string;
+  /** Missing only in a page state saved before the API returned it. */
+  distractorPool?: string[];
 }
 
 export function SpeedQuizPage() {
@@ -35,7 +39,9 @@ export function SpeedQuizPage() {
   const allItems = state?.items ?? [];
   const sessionId = state?.sessionId ?? '';
 
-  const quiz = useSpeedQuiz(allItems, sessionId);
+  const distractorPool = state?.distractorPool ?? allItems.map((item) => item.translation);
+
+  const quiz = useSpeedQuiz(allItems, sessionId, distractorPool);
 
   if (!state || allItems.length === 0) {
     navigate('/exercises/vocabulary', { replace: true });

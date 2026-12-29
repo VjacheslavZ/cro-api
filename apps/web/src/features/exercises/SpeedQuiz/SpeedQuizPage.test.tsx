@@ -17,6 +17,7 @@ const ITEMS: DictionaryPracticeItem[] = [
   { wordId: 'w1', wordHr: 'kruh', translation: 'bread' },
   { wordId: 'w2', wordHr: 'voda', translation: 'water' },
 ];
+const POOL = ['bread', 'water', 'milk', 'house', 'dog'];
 
 function renderQuiz(items: DictionaryPracticeItem[]) {
   return renderWithProviders(
@@ -30,7 +31,7 @@ function renderQuiz(items: DictionaryPracticeItem[]) {
       initialEntries: [
         {
           pathname: '/exercises/vocabulary/speed-quiz',
-          state: { items, totalQuestions: items.length, sessionId: 's1' },
+          state: { items, totalQuestions: items.length, sessionId: 's1', distractorPool: POOL },
         },
       ],
     },
@@ -45,6 +46,12 @@ function currentQuestion(items: DictionaryPracticeItem[]) {
     .map((b) => b.textContent ?? '')
     .filter((text) => text !== 'Stop');
   return { item, options };
+}
+
+function expectThreeOptions({ item, options }: ReturnType<typeof currentQuestion>) {
+  expect(options).toHaveLength(3);
+  expect(new Set(options).size).toBe(3);
+  expect(options).toContain(item.translation);
 }
 
 /** Answers the current question and waits until the quiz moves on. */
@@ -85,6 +92,41 @@ describe('SpeedQuizPage', () => {
     ]);
   });
 
+  it.each([1, 2])(
+    'shows three different options for a quiz of %i word(s), also on the retry, and submits both answers',
+    async (count) => {
+      const items = ITEMS.slice(0, count);
+      renderQuiz(items);
+      const answers = [];
+
+      for (let i = 0; i < count; i += 1) {
+        expectThreeOptions(currentQuestion(items));
+        answers.push(await answer(items, false));
+      }
+      for (let i = 0; i < count; i += 1) {
+        expectThreeOptions(currentQuestion(items));
+        answers.push(await answer(items, true));
+      }
+
+      expect(screen.getByText('results page')).toBeInTheDocument();
+      expect(mockedApiClient.post.mock.calls).toEqual([
+        ['/dictionary/practice/sessions/s1/finish', { answers, speedQuizOutcomes: [] }],
+      ]);
+    },
+  );
+
+  it('reports a word answered wrong twice with a zero target', async () => {
+    const items = ITEMS.slice(0, 1);
+    renderQuiz(items);
+
+    const answers = [await answer(items, false), await answer(items, false)];
+
+    expect(mockedApiClient.post).toHaveBeenCalledWith('/dictionary/practice/sessions/s1/finish', {
+      answers,
+      speedQuizOutcomes: [{ wordId: 'w1', progressTarget: 0 }],
+    });
+  });
+
   it('sends no finish request when the student stops the quiz', async () => {
     renderQuiz(ITEMS);
     await answer(ITEMS, true);
@@ -97,5 +139,14 @@ describe('SpeedQuizPage', () => {
 
     expect(screen.getByText('vocabulary page')).toBeInTheDocument();
     expect(mockedApiClient.post).not.toHaveBeenCalled();
+  });
+
+  it('falls back to the quiz words when the page state has no pool', () => {
+    const items = [...ITEMS, { wordId: 'w3', wordHr: 'pas', translation: 'dog' }];
+    renderWithProviders(<SpeedQuizPage />, undefined, {
+      initialEntries: [{ pathname: '/', state: { items, totalQuestions: 3, sessionId: 's1' } }],
+    });
+
+    expectThreeOptions(currentQuestion(items));
   });
 });
