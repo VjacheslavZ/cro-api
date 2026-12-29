@@ -50,4 +50,18 @@ describe('locale files', () => {
       }
     },
   );
+
+  it.each([
+    ['en', en, /learned words/i],
+    ['ru', ru, /выученные слова/i],
+    ['uk', uk, /вивчені слова/i],
+  ])('the Speed Quiz reset text in %s is about learned words, not a topic', (_lng, tree, words) => {
+    const { cycleExhaustedTitle, cycleExhausted } = tree.exercises.speedQuiz;
+
+    for (const text of [cycleExhaustedTitle, cycleExhausted]) {
+      expect(text).not.toMatch(/topic|(?<![а-яіїє])тем(а|у|ы|и|е|і|ой|ою)(?![а-яіїє])/i);
+    }
+    expect(cycleExhaustedTitle).toMatch(/words|слова/i);
+    expect(cycleExhausted).toMatch(words);
+  });
 });

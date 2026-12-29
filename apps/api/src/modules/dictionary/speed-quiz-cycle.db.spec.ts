@@ -209,6 +209,34 @@ describe(
       assert.deepEqual((await startQuiz(user)).wordIds, [failed]);
     });
 
+    it('passes nothing in practice sessions and serves a word learned through them (AC-9, AC-12)', async () => {
+      const user = await createUser();
+      await addLearnedWords(user, 12);
+      await playQuiz(user);
+      const passedBefore = await passedWordIds(user);
+      const [fresh] = await addWords(user, 1);
+      assert.deepEqual(await service.startSpeedQuiz(user), { cycleExhausted: true });
+
+      // The first session is started as Learn Words does, the others as practice modes do.
+      const flows = [
+        { exerciseType: 'word-to-translate', wordIds: [fresh] },
+        { exerciseType: 'translate-to-word' },
+        { exerciseType: 'letter-pick' },
+        { exerciseType: 'matching' },
+      ];
+      for (const flow of flows) {
+        const session = await service.startSession(user, flow);
+        await service.finishSession(user, session.sessionId, {
+          exerciseType: flow.exerciseType,
+          answers: session.items.map((i) => correct(i.wordId)),
+        });
+      }
+
+      assert.equal(passedBefore.length, 12);
+      assert.deepEqual(await passedWordIds(user), passedBefore);
+      assert.deepEqual((await startQuiz(user)).wordIds, [fresh]);
+    });
+
     it('deletes the cycle state together with the word', async () => {
       const user = await createUser();
       const [word] = await addLearnedWords(user, 12);
