@@ -1,6 +1,9 @@
 import { describe, it, beforeEach, mock } from 'node:test';
 import * as assert from 'node:assert/strict';
 
+import { NotFoundException } from '@nestjs/common';
+import { normalizeAnswer, SPEED_QUIZ_NOT_ENOUGH_WORDS } from '@cro/shared';
+
 import { DictionaryPracticeService } from './dictionary-practice.service';
 import { StartPracticeDto } from './dto/start-practice.dto';
 import { FinishPracticeDto } from './dto/finish-practice.dto';
@@ -24,7 +27,11 @@ function createMockPrisma() {
     dictionaryWordProgress: {
       findUnique: mock.fn(async () => null) as MockFn,
       upsert: mock.fn(async () => ({})) as MockFn,
+      updateMany: mock.fn(async () => ({ count: 0 })) as MockFn,
     },
+    $transaction: mock.fn(async (operations: Promise<unknown>[]) =>
+      Promise.all(operations),
+    ) as MockFn,
   };
 }
 
@@ -38,6 +45,16 @@ function createMockReviewService() {
   return {
     seedIfLearned: mock.fn(async () => {}) as MockFn,
   };
+}
+
+/** Learned words as `startSpeedQuiz` selects them; the first `passed` ones are passed. */
+function createLearnedWords(total: number, passed: number) {
+  return Array.from({ length: total }, (_, i) => ({
+    id: `word${i}`,
+    wordHr: `hrWord${i}`,
+    translation: `translation${i}`,
+    progress: { speedQuizPassed: i < passed },
+  }));
 }
 
 describe('DictionaryPracticeService', () => {
@@ -58,47 +75,6 @@ describe('DictionaryPracticeService', () => {
   });
 
   describe('startSession', () => {
-    it('should start a Speed Quiz session with fully-learned words', async () => {
-      const words = Array.from({ length: 12 }, (_, i) => ({
-        id: `word${i}`,
-        wordHr: `hrWord${i}`,
-        translation: `translation${i}`,
-      }));
-      prisma.userDictionaryWord.findMany.mock.mockImplementation(async () => words);
-      prisma.dictionaryPracticeSession.create.mock.mockImplementation(async () => ({
-        id: 'session1',
-      }));
-
-      const dto = { learnedOnly: true } as StartPracticeDto;
-      const result = await service.startSession('user1', dto);
-
-      assert.equal(result.sessionId, 'session1');
-      assert.equal(result.totalQuestions, 12);
-      assert.equal(result.items.length, 12);
-      const createArgs = prisma.userDictionaryWord.findMany.mock.calls[0].arguments[0];
-      assert.deepEqual(createArgs.where.progress, {
-        wordToTranslatePercent: 100,
-        translateToWordPercent: 100,
-        letterPickPercent: 100,
-        matchingPercent: 100,
-      });
-    });
-
-    it('should reject Speed Quiz when fewer than 12 learned words are available', async () => {
-      const words = Array.from({ length: 5 }, (_, i) => ({
-        id: `word${i}`,
-        wordHr: `hrWord${i}`,
-        translation: `translation${i}`,
-      }));
-      prisma.userDictionaryWord.findMany.mock.mockImplementation(async () => words);
-
-      const dto = { learnedOnly: true } as StartPracticeDto;
-
-      await assert.rejects(() => service.startSession('user1', dto), {
-        name: 'NotFoundException',
-      });
-    });
-
     it('should start a session with explicitly selected wordIds', async () => {
       const words = [
         { id: 'word1', wordHr: 'kruh', translation: 'хлеб' },
@@ -116,6 +92,26 @@ describe('DictionaryPracticeService', () => {
       assert.equal(result.totalQuestions, 2);
       assert.equal(result.items[0].wordHr, 'kruh');
     });
+
+    for (const [flow, dto] of [
+      ['default', {}],
+      ['wordIds', { wordIds: ['word1'] }],
+    ] as [string, StartPracticeDto][]) {
+      it(`should keep the response shape and not start a Speed Quiz in the ${flow} flow`, async () => {
+        prisma.userDictionaryWord.findMany.mock.mockImplementation(async () => [
+          { id: 'word1', wordHr: 'kruh', translation: 'bread', progress: null },
+        ]);
+        prisma.dictionaryPracticeSession.create.mock.mockImplementation(async () => ({
+          id: 'session1',
+        }));
+
+        const result = await service.startSession('user1', dto);
+
+        assert.deepEqual(Object.keys(result).sort(), ['items', 'sessionId', 'totalQuestions']);
+        const { data } = prisma.dictionaryPracticeSession.create.mock.calls[0].arguments[0];
+        assert.notEqual(data.isSpeedQuiz, true);
+      });
+    }
 
     it('should reject when none of the requested wordIds are found', async () => {
       prisma.userDictionaryWord.findMany.mock.mockImplementation(async () => []);
@@ -278,6 +274,124 @@ describe('DictionaryPracticeService', () => {
       assert.equal(result.totalQuestions, 2);
       assert.equal(result.items.length, 2);
     });
+  });
+
+  describe('startSpeedQuiz', () => {
+    function mockLearnedWords(total: number, passed: number) {
+      prisma.userDictionaryWord.findMany.mock.mockImplementation(async () =>
+        createLearnedWords(total, passed),
+      );
+      prisma.dictionaryPracticeSession.create.mock.mockImplementation(async () => ({
+        id: 'session1',
+      }));
+    }
+
+    async function startQuiz() {
+      const result = await service.startSpeedQuiz('user1');
+      assert.ok(!result.cycleExhausted);
+      return result;
+    }
+
+    it('should start a session with fully-learned words', async () => {
+      mockLearnedWords(12, 0);
+
+      const result = await startQuiz();
+
+      assert.equal(result.sessionId, 'session1');
+      assert.equal(result.totalQuestions, 12);
+      assert.equal(result.items.length, 12);
+      const { where } = prisma.userDictionaryWord.findMany.mock.calls[0].arguments[0];
+      assert.equal(where.userId, 'user1');
+      assert.deepEqual(where.progress, {
+        wordToTranslatePercent: 100,
+        translateToWordPercent: 100,
+        letterPickPercent: 100,
+        matchingPercent: 100,
+      });
+    });
+
+    for (const unpassed of [1, 2]) {
+      it(`should serve only the ${unpassed} unpassed of 14 words and offer other translations`, async () => {
+        mockLearnedWords(14, 14 - unpassed);
+
+        const result = await startQuiz();
+
+        assert.deepEqual(
+          result.items.map((i) => i.wordId).sort(),
+          ['word12', 'word13'].slice(2 - unpassed),
+        );
+        assert.equal(result.totalQuestions, unpassed);
+        assert.ok(new Set(result.distractorPool.map(normalizeAnswer)).size >= 3);
+      });
+    }
+
+    it('should report an exhausted cycle without creating a session', async () => {
+      mockLearnedWords(12, 12);
+
+      assert.deepEqual(await service.startSpeedQuiz('user1'), { cycleExhausted: true });
+      assert.equal(prisma.dictionaryPracticeSession.create.mock.callCount(), 0);
+    });
+
+    for (const passed of [11, 4]) {
+      it(`should reject 11 learned words, ${passed} of them passed, with a code`, async () => {
+        mockLearnedWords(11, passed);
+
+        await assert.rejects(
+          () => service.startSpeedQuiz('user1'),
+          (error: unknown) => {
+            assert.ok(error instanceof NotFoundException);
+            assert.deepEqual(error.getResponse(), {
+              statusCode: 404,
+              error: 'Not Found',
+              message: 'Not enough learned words',
+              code: SPEED_QUIZ_NOT_ENOUGH_WORDS,
+            });
+            return true;
+          },
+        );
+        assert.equal(prisma.dictionaryPracticeSession.create.mock.callCount(), 0);
+      });
+    }
+
+    it('should serve a word learned after all the others were passed', async () => {
+      mockLearnedWords(13, 12);
+
+      const result = await startQuiz();
+
+      assert.deepEqual(result.items, [
+        { wordId: 'word12', wordHr: 'hrWord12', translation: 'translation12' },
+      ]);
+    });
+
+    it('should mark nothing as passed, so an unfinished quiz can be started again', async () => {
+      mockLearnedWords(20, 5);
+
+      const first = await startQuiz();
+      const second = await startQuiz();
+
+      const served = (result: typeof first) => result.items.map((i) => i.wordId).sort();
+      assert.deepEqual(served(first), served(second));
+      assert.equal(prisma.dictionaryWordProgress.updateMany.mock.callCount(), 0);
+      assert.equal(prisma.dictionaryWordProgress.upsert.mock.callCount(), 0);
+    });
+
+    for (const total of [12, 200]) {
+      it(`should run one query and create one Speed Quiz session for ${total} words`, async () => {
+        mockLearnedWords(total, 0);
+
+        const result = await startQuiz();
+
+        const questions = Math.min(total, 30);
+        assert.equal(result.items.length, questions);
+        assert.equal(prisma.userDictionaryWord.findMany.mock.callCount(), 1);
+        assert.equal(prisma.dictionaryPracticeSession.create.mock.callCount(), 1);
+        assert.deepEqual(prisma.dictionaryPracticeSession.create.mock.calls[0].arguments[0].data, {
+          userId: 'user1',
+          totalQuestions: questions,
+          isSpeedQuiz: true,
+        });
+      });
+    }
   });
 
   describe('finishSession', () => {
