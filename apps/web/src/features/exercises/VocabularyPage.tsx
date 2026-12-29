@@ -3,6 +3,8 @@
  * @description Vocabulary exercises hub. Offers the "Learn Words" guided flow and four
  * individual practice modes (word-to-translate, translate-to-word, letter-pick, matching).
  * Each mode starts a DictionaryPracticeSession and navigates to DictionaryPracticePage.
+ * Speed Quiz serves only learned words not passed in the current cycle; when none are left, a
+ * dialog offers to reset the cycle and start again.
  * @usedBy AppRouter (/exercises/vocabulary)
  */
 import { useState } from 'react';
@@ -28,8 +30,14 @@ import { Spinner } from '@/components/Spinner';
 import { Alert, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 
-import { useStartDictionaryPractice, useDictionaryReviewDueCount } from '../../api/dictionary';
+import {
+  isNotEnoughLearnedWordsError,
+  useDictionaryReviewDueCount,
+  useStartDictionaryPractice,
+  useStartSpeedQuiz,
+} from '../../api/dictionary';
 import { useLaunchDictionaryReview } from '../../shared/hooks/useLaunchDictionaryReview.ts';
+import { SpeedQuizResetDialog } from './SpeedQuiz/SpeedQuizResetDialog';
 
 type ExerciseDirection = 'word-to-translate' | 'translate-to-word' | 'letter-pick' | 'matching';
 
@@ -111,6 +119,7 @@ export function VocabularyPage() {
   const [searchParams] = useSearchParams();
   const collectionId = searchParams.get('collectionId');
   const startPractice = useStartDictionaryPractice();
+  const startSpeedQuiz = useStartSpeedQuiz();
   const { data: reviewDueCount } = useDictionaryReviewDueCount();
   const {
     launch: handleStartReview,
@@ -119,29 +128,47 @@ export function VocabularyPage() {
   } = useLaunchDictionaryReview('/exercises/vocabulary');
   const [pendingDirection, setPendingDirection] = useState<ExerciseDirection | null>(null);
   const [speedQuizLoading, setSpeedQuizLoading] = useState(false);
-  const [speedQuizError, setSpeedQuizError] = useState(false);
+  const [speedQuizError, setSpeedQuizError] = useState<'notEnoughWords' | 'general' | null>(null);
+  const [resetDialogOpen, setResetDialogOpen] = useState(false);
 
-  const handleStartSpeedQuiz = async () => {
+  /** Drops the alerts of earlier launches, so only the alert of the last one is shown. */
+  const clearErrors = () => {
+    setSpeedQuizError(null);
+    startPractice.reset();
+  };
+
+  const launchSpeedQuiz = async () => {
     setSpeedQuizLoading(true);
-    setSpeedQuizError(false);
+    clearErrors();
     try {
-      const result = await startPractice.mutateAsync({ learnedOnly: true });
+      const result = await startSpeedQuiz.mutateAsync();
+      if (result.cycleExhausted) {
+        setResetDialogOpen(true);
+        return;
+      }
       navigate('/exercises/vocabulary/speed-quiz', {
         state: {
           items: result.items,
           totalQuestions: result.totalQuestions,
           sessionId: result.sessionId,
+          distractorPool: result.distractorPool,
         },
       });
-    } catch {
-      setSpeedQuizError(true);
+    } catch (err) {
+      setSpeedQuizError(isNotEnoughLearnedWordsError(err) ? 'notEnoughWords' : 'general');
     } finally {
       setSpeedQuizLoading(false);
     }
   };
 
+  const handleCycleReset = () => {
+    setResetDialogOpen(false);
+    void launchSpeedQuiz();
+  };
+
   const handleStart = async (direction: ExerciseDirection) => {
     setPendingDirection(direction);
+    clearErrors();
     try {
       const result = await startPractice.mutateAsync({
         count: SESSION_WORD_COUNT,
@@ -205,16 +232,17 @@ export function VocabularyPage() {
         </h1>
         <p className="mb-8 text-muted-foreground">{t('exercises.vocabulary.subtitle')}</p>
 
-        {startPractice.isError && !speedQuizError && (
+        {startPractice.isError && (
           <ErrorAlert message={t('dictionary.practice.noWords')} className="mb-4" />
         )}
-        {speedQuizError && (
+        {speedQuizError === 'general' && <ErrorAlert className="mb-4" />}
+        {speedQuizError === 'notEnoughWords' && (
           <Alert className="mb-4 border-warning-border text-warning-muted-foreground">
             <TriangleAlertIcon />
             <AlertTitle>{t('exercises.speedQuiz.notEnoughWords')}</AlertTitle>
           </Alert>
         )}
-        {reviewError && (
+        {reviewError && !speedQuizError && !startPractice.isError && (
           <Alert className="mb-4 border-warning-border text-warning-muted-foreground">
             <TriangleAlertIcon />
             <AlertTitle>{t('dictionary.review.noWordsDue')}</AlertTitle>
@@ -243,7 +271,7 @@ export function VocabularyPage() {
             description={t('exercises.vocabulary.speedQuizDesc')}
             loading={speedQuizLoading}
             disabled={anyPending}
-            onClick={handleStartSpeedQuiz}
+            onClick={launchSpeedQuiz}
           />
 
           {/* Featured: Revision (FSRS) */}
@@ -263,7 +291,10 @@ export function VocabularyPage() {
             description={t('exercises.vocabulary.revisionDesc')}
             loading={reviewLoading}
             disabled={reviewLoading}
-            onClick={handleStartReview}
+            onClick={() => {
+              clearErrors();
+              void handleStartReview();
+            }}
           />
 
           {/* Section label */}
@@ -286,6 +317,12 @@ export function VocabularyPage() {
           ))}
         </div>
       </div>
+
+      <SpeedQuizResetDialog
+        open={resetDialogOpen}
+        onReset={handleCycleReset}
+        onClose={() => setResetDialogOpen(false)}
+      />
     </PageContainer>
   );
 }
