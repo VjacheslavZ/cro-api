@@ -633,9 +633,9 @@ Each sub-exercise uses the same component UI as standalone practice (see [Sectio
 | Element | Details |
 |---------|---------|
 | Timer icon + title | "Speed Quiz" in h6 |
-| Progress counter | "N / Total" — questions answered vs total (including retries) |
+| Progress counter | "N / Total" — finished words vs all words of the quiz. A word is finished when it is answered correctly or failed twice, so a first mistake does not change the counter |
 | Stop button | Error-colored; opens Stop Exercise Dialog |
-| Progress bar | Reflects `doneCount / (totalWords + retryQueueLength)` |
+| Progress bar | Reflects `finishedCount / totalWords` |
 
 **Question Card**:
 

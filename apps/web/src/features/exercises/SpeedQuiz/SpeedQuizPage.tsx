@@ -51,9 +51,9 @@ export function SpeedQuizPage() {
   return (
     <PageContainer size="sm" className="py-8">
       <ExerciseProgressHeader
-        currentIndex={quiz.doneCount - 1}
+        // The header shows currentIndex + 1; here that is the number of finished words
+        currentIndex={quiz.finishedCount - 1}
         total={quiz.totalWords}
-        progressValue={quiz.progressPercent}
         onStop={() => quiz.setStopOpen(true)}
       />
 

@@ -54,15 +54,30 @@ function expectThreeOptions({ item, options }: ReturnType<typeof currentQuestion
   expect(options).toContain(item.translation);
 }
 
-/** Answers the current question and waits until the quiz moves on. */
-async function answer(items: DictionaryPracticeItem[], isCorrect: boolean) {
+async function wait(ms: number) {
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(ms);
+  });
+}
+
+/** Answers the current question and stays on its result. */
+function pick(items: DictionaryPracticeItem[], isCorrect: boolean) {
   const { item, options } = currentQuestion(items);
   const picked = isCorrect ? item.translation : options.find((o) => o !== item.translation)!;
   fireEvent.click(screen.getByRole('button', { name: picked }));
-  await act(async () => {
-    await jest.advanceTimersByTimeAsync(isCorrect ? 1000 : 2000);
-  });
   return { wordId: item.wordId, givenAnswer: picked, isCorrect };
+}
+
+/** Answers the current question and waits until the quiz moves on. */
+async function answer(items: DictionaryPracticeItem[], isCorrect: boolean) {
+  const answered = pick(items, isCorrect);
+  await wait(isCorrect ? 1000 : 2000);
+  return answered;
+}
+
+function expectHeader(label: string, percent: number) {
+  expect(screen.getByText(label)).toBeInTheDocument();
+  expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', String(percent));
 }
 
 describe('SpeedQuizPage', () => {
@@ -125,6 +140,71 @@ describe('SpeedQuizPage', () => {
       answers,
       speedQuizOutcomes: [{ wordId: 'w1', progressTarget: 0 }],
     });
+  });
+
+  it.each([
+    ['answered correctly on the retry', true],
+    ['failed twice', false],
+  ])('counts the only word once when it is %s', async (_label, retryIsCorrect) => {
+    const items = ITEMS.slice(0, 1);
+    renderQuiz(items);
+    expectHeader('0 / 1', 0);
+
+    pick(items, false);
+    expectHeader('0 / 1', 0);
+    await wait(2000);
+    expectHeader('0 / 1', 0);
+
+    pick(items, retryIsCorrect);
+    expectHeader('1 / 1', 100);
+  });
+
+  it('counts finished words, not answers, in a quiz with a retry', async () => {
+    renderQuiz(ITEMS);
+    expectHeader('0 / 2', 0);
+
+    await answer(ITEMS, false);
+    expectHeader('0 / 2', 0);
+    await answer(ITEMS, true);
+    expectHeader('1 / 2', 50);
+
+    pick(ITEMS, true);
+    expectHeader('2 / 2', 100);
+  });
+
+  it('does not submit the quiz while the stop dialog is open on the last result, or after it is confirmed', async () => {
+    const items = ITEMS.slice(0, 1);
+    renderQuiz(items);
+    pick(items, true);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Stop' }));
+    await wait(10_000);
+
+    const dialog = screen.getByRole('alertdialog');
+    expect(mockedApiClient.post).not.toHaveBeenCalled();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Stop' }));
+    await wait(10_000);
+
+    expect(screen.getByText('vocabulary page')).toBeInTheDocument();
+    expect(mockedApiClient.post).not.toHaveBeenCalled();
+  });
+
+  it('goes on from the last result when the stop dialog is cancelled', async () => {
+    const items = ITEMS.slice(0, 1);
+    renderQuiz(items);
+    const answered = pick(items, true);
+    fireEvent.click(screen.getByRole('button', { name: 'Stop' }));
+    await wait(10_000);
+    expect(mockedApiClient.post).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await wait(1000);
+
+    expect(screen.getByText('results page')).toBeInTheDocument();
+    expect(mockedApiClient.post.mock.calls).toEqual([
+      ['/dictionary/practice/sessions/s1/finish', { answers: [answered], speedQuizOutcomes: [] }],
+    ]);
   });
 
   it('sends no finish request when the student stops the quiz', async () => {

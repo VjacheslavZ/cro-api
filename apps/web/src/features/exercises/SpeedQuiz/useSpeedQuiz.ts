@@ -38,7 +38,8 @@ export function useSpeedQuiz(
   const [phase, setPhase] = useState<Phase>('answering');
   const [timeLeft, setTimeLeft] = useState(QUESTION_SECONDS);
   const [selectedAnswer, setSelectedAnswer] = useState<string | null>(null);
-  const [doneCount, setDoneCount] = useState(0);
+  /** Words that will not be asked again: answered correctly or failed twice. */
+  const [finishedCount, setFinishedCount] = useState(0);
   const [stopOpen, setStopOpen] = useState(false);
 
   const errorMapRef = useRef<Map<string, number>>(new Map());
@@ -106,14 +107,15 @@ export function useSpeedQuiz(
     speak(nextItem.wordHr);
   });
 
-  // Show the result for a moment, then move on. Unmounting clears the pending timer.
+  // Show the result for a moment, then move on. Paused while the stop dialog is open, so the quiz
+  // is not submitted behind it. Unmounting clears the pending timer.
   const answeredCorrectly = selectedAnswer === currentItem?.translation;
   useEffect(() => {
-    if (phase !== 'result') return;
+    if (phase !== 'result' || stopOpen) return;
     const delay = answeredCorrectly ? CORRECT_ADVANCE_MS : WRONG_ADVANCE_MS;
     const timer = setTimeout(() => advanceToNext(), delay);
     return () => clearTimeout(timer);
-  }, [phase, answeredCorrectly]);
+  }, [phase, stopOpen, answeredCorrectly]);
 
   const handleAnswer = useCallback(
     (answer: string | null) => {
@@ -123,16 +125,18 @@ export function useSpeedQuiz(
       const picked = answer ?? '';
       setSelectedAnswer(picked);
       setPhase('result');
-      setDoneCount((n) => n + 1);
 
       answersRef.current.push({ wordId: currentItem.wordId, givenAnswer: picked, isCorrect });
 
-      if (!isCorrect) {
+      if (isCorrect) {
+        setFinishedCount((n) => n + 1);
+      } else {
         const errors = (errorMapRef.current.get(currentItem.wordId) ?? 0) + 1;
         errorMapRef.current.set(currentItem.wordId, errors);
         if (errors === 1) {
           setRetryQueue((q) => [...q, currentItem]);
         } else {
+          setFinishedCount((n) => n + 1);
           const alreadyRecorded = outcomesRef.current.some((o) => o.wordId === currentItem.wordId);
           if (!alreadyRecorded) {
             outcomesRef.current.push({ wordId: currentItem.wordId, progressTarget: 0 });
@@ -163,7 +167,6 @@ export function useSpeedQuiz(
   }, [phase, stopOpen, timeLeft]);
 
   const totalWords = allItems.length;
-  const progressPercent = (doneCount / (totalWords + retryQueue.length)) * 100;
   /** Tailwind text-colour class for the countdown, from calm blue to alarming red. */
   const timerClassName =
     timeLeft <= 1
@@ -181,9 +184,8 @@ export function useSpeedQuiz(
     timeLeft,
     timerClassName,
     selectedAnswer,
-    doneCount,
+    finishedCount,
     totalWords,
-    progressPercent,
     stopOpen,
     setStopOpen,
     handleAnswer,
