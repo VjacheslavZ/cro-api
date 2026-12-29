@@ -461,9 +461,12 @@ The main area renders one of four exercise components depending on the session's
 **Speed Quiz Card**:
 - Outlined border in warning color (amber/orange)
 - Only uses fully-learned words (`learnedOnly` flag; ignores `?collectionId`)
+- Serves only words not yet passed in the current cycle, so repeated quizzes cover all learned words
 - Tapping immediately creates a practice session and navigates to `/exercises/vocabulary/speed-quiz`
+- When every learned word is passed: the page stays and the [Speed Quiz Reset Dialog](#speed-quiz-reset-dialog) opens
 - While loading: timer icon replaced by an inline spinner; card is disabled
 - **Not enough words error**: warning alert shown above the card list
+- **Any other error**: general error alert above the card list; the card can be tapped again
 
 **Divider**: horizontal rule between the two featured cards and the four individual practice modes.
 
@@ -486,7 +489,10 @@ Each card:
 | Error | Trigger | Display |
 |-------|---------|---------|
 | No words available | Individual practice fails (empty dictionary) | Error alert above card list |
-| Not enough learned words | Speed Quiz fails | Warning alert above card list |
+| Not enough learned words | Speed Quiz with fewer than 12 learned words | Warning alert above card list |
+| General error | Speed Quiz start fails for any other reason (network, server) | Error alert above card list |
+
+Only the alert of the last started mode is shown.
 
 **URL Parameter**: `?collectionId=xxx` is only forwarded to the Learn Words flow. Speed Quiz and the 4 individual practice modes ignore it.
 
@@ -649,7 +655,7 @@ Each sub-exercise uses the same component UI as standalone practice (see [Sectio
 |---------|---------|
 | Countdown number | Large, centered; color shifts: primary → warning-light → warning → error as time runs low (5 → 3 → 2 → 1) |
 | Croatian word | Large bold heading; auto-played via text-to-speech on each new question |
-| Option buttons | 3 full-width outlined buttons; left-aligned text |
+| Option buttons | 3 full-width outlined buttons; left-aligned text. The two wrong options are translations of the student's other learned words, including words that are not in this quiz. Options never repeat; fewer than 3 are shown only when the learned words have fewer than 3 different translations |
 
 **Answer Feedback** (shown immediately on tap or timeout, for ~1–2 seconds before auto-advance):
 
@@ -670,6 +676,7 @@ Each sub-exercise uses the same component UI as standalone practice (see [Sectio
 
 **Session End**:
 - After all words and retries are exhausted, session results submitted automatically
+- Words answered correctly, at once or on the retry, are passed and do not appear again until the cycle is reset. A quiz stopped before the end passes nothing
 - Navigates to `/dictionary/practice/results/:sessionId` (same results screen as dictionary practice)
 
 **States**:
@@ -1319,6 +1326,28 @@ Appears when user tries to start a grammar exercise but has completed all items 
 
 - "Cancel": returns to topic page
 - "Reset": resets progress cycle, starts new session
+
+### Speed Quiz Reset Dialog
+
+Appears when user taps Speed Quiz but has passed all learned words in the current cycle.
+
+```
+┌──────────────────────────────────────┐
+│  All learned words passed            │
+│                                      │
+│  You've gone through all your        │
+│  learned words in Speed Quiz. Reset  │
+│  and go through them again? Their    │
+│  learning progress won't change.     │
+│                                      │
+│       [Back]  [Reset & Start Again]  │
+└──────────────────────────────────────┘
+```
+
+- "Back" or Escape: closes the dialog, nothing is reset; the next tap on Speed Quiz opens it again
+- "Reset & Start Again": resets the cycle and opens a new quiz at once
+- While the reset is running, both buttons are disabled and Escape does nothing
+- If the reset fails: general error alert inside the dialog; the user can try again
 
 ### Grammar Rules Dialog
 

@@ -69,6 +69,15 @@ Historical MUI → shadcn mapping table (useful when porting admin patterns): `d
 - Reuses existing `TextInputExercise` component
 - Show Croatian word (`wordHr`) → user types translation
 
+### Speed Quiz
+
+- `VocabularyPage` starts it with `useStartSpeedQuiz()` (not `useStartDictionaryPractice`, so its failures do not mix with the practice modes) and passes `items`, `totalQuestions`, `sessionId` and `distractorPool` to `/exercises/vocabulary/speed-quiz` in `location.state`
+- `cycleExhausted: true` in the response opens `SpeedQuizResetDialog`. The dialog owns the reset mutation and shows a failed reset inside itself; after a successful reset the page starts a new quiz without another click
+- The 12-word warning is shown only when `isNotEnoughLearnedWordsError(err)` is true (it checks the error `code`, not the 404 status); every other failure shows `common.error`
+- Only the alert of the last launch (Speed Quiz, practice mode or Revision) is visible
+- Wrong options come from `distractorPool` through `buildOptions`, never from the quiz words, because a quiz can have only one or two words
+- Cycle rules and API contract: [docs/exercises.md](../../docs/exercises.md#speed-quiz)
+
 ---
 
 ## Exercise Component Conventions

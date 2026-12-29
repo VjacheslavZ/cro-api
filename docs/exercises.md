@@ -129,7 +129,7 @@ matchingPercent         Int @default(0)
 ```json
 { "answers": [...], "exerciseType": "letter-pick" }
 ```
-A correct answer sets that type's progress column to 100; an incorrect one leaves it unchanged. `totalAttempts`/`correctAttempts` are updated for every answer; without `exerciseType` (Speed Quiz) only these counters change.
+A correct answer sets that type's progress column to 100; an incorrect one leaves it unchanged. `totalAttempts`/`correctAttempts` are updated for every answer; without `exerciseType` no progress column is set to 100. Speed Quiz sends no `exerciseType`; what it changes besides the counters is described in [Speed Quiz](#speed-quiz).
 
 **`GET /dictionary/words`** — new `sort` param (`newest` | `oldest` | `progress`). Response now includes per-type progress fields and `isLearned`.
 
@@ -201,6 +201,69 @@ If the user accesses Vocabulary from a filtered dictionary view (`?collectionId=
 
 - `progressPercent` is now the average of 4 per-type values (was `correctAttempts/totalAttempts`)
 - Words with `isLearned=true` show a green "Learned" chip instead of the progress bar
+
+---
+
+## Speed Quiz
+
+### Overview
+
+A timed multiple-choice quiz over fully learned words (all 4 percents at 100): 5 seconds per question, one retry after the first mistake. Two mistakes on a word set its 4 percents to 0.
+
+### Cycle rules
+
+| Term | Meaning |
+|------|---------|
+| Learned word | All 4 percents are 100 |
+| Passed word | Has a correct answer, on the first try or on the retry, in a Speed Quiz **finished** in the current cycle |
+| Unpassed word | Any other learned word |
+
+- A quiz contains up to 30 unpassed words, picked at random. When fewer are left, it contains only those, even one.
+- A student needs at least 12 learned words in total, passed or not. This is checked first.
+- An unfinished quiz (Stop, closed tab, reload) passes nothing.
+- A word that becomes learned later is unpassed, so it is served before the cycle can end.
+- A passed word stays passed until the cycle reset, even if it is edited, or its progress is reset and it is learned again.
+- Only a Speed Quiz passes words; Learn Words, the practice modes and Revision do not.
+- When every learned word is passed, the next launch offers a reset. The reset changes only the cycle: percents, attempts, review cards, XP and streak stay the same.
+
+### Database Schema
+
+Migration: `20261229000000_add_speed_quiz_cycle`.
+
+```prisma
+model DictionaryWordProgress    { speedQuizPassed Boolean @default(false) }
+model DictionaryPracticeSession { isSpeedQuiz     Boolean @default(false) }
+```
+
+`isSpeedQuiz` is written by the server at start. `finishSession` reads it to decide whether to mark words, so a request cannot turn another session into a Speed Quiz.
+
+### API
+
+**`POST /dictionary/practice/sessions`** with `{ "learnedOnly": true }`. Other fields are ignored.
+
+| Result | Response |
+|--------|----------|
+| Quiz started | 201 `{ cycleExhausted: false, sessionId, items, totalQuestions, distractorPool }` |
+| Every learned word is passed | 201 `{ cycleExhausted: true }`, no session is created |
+| Fewer than 12 learned words | 404 `{ statusCode, error, message, code: "SPEED_QUIZ_NOT_ENOUGH_WORDS" }` |
+
+**`POST /dictionary/practice/sessions/:id/finish`** with `answers` (both answers of a retried word) and `speedQuizOutcomes` (`progressTarget: 0` for words failed twice). Passed words are marked in the same transaction that completes the session, and only when they belong to the student.
+
+**`POST /dictionary/practice/speed-quiz/cycle-reset`**: no body, 204. Makes all passed words of the session user unpassed.
+
+### Wrong options
+
+`distractorPool` has up to 30 different translations from **all** learned words, passed ones included. `buildOptions` removes the correct translation and takes two others at random. Translations that differ only in case, surrounding spaces or Unicode form (`normalizeAnswer`) count as the same. If the learned words have fewer than three different translations, a question shows fewer options, but never two identical ones.
+
+### Frontend Components
+
+| File | Description |
+|------|-------------|
+| `VocabularyPage.tsx` | Launch, errors, restart after a reset |
+| `SpeedQuiz/SpeedQuizResetDialog.tsx` | Offers the reset when the cycle is exhausted |
+| `SpeedQuiz/SpeedQuizPage.tsx` | Quiz page (route `/exercises/vocabulary/speed-quiz`) |
+| `SpeedQuiz/useSpeedQuiz.ts` | Queue, countdown, retry, finish request |
+| `SpeedQuiz/buildOptions.ts` | Answer options of one question |
 
 ---
 
