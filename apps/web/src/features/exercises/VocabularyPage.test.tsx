@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Route, Routes, useLocation } from 'react-router-dom';
 import { SPEED_QUIZ_NOT_ENOUGH_WORDS } from '@cro/shared';
@@ -79,12 +79,25 @@ const postedUrls = () => mockedApiClient.post.mock.calls.map(([url]) => url as s
 const speedQuizCard = () => screen.getByRole('button', { name: /Speed Quiz/ });
 const practiceCard = () =>
   screen.getByRole('button', { name: new RegExp(en.exercises.vocabulary.matching) });
+const revisionCard = () => screen.getByRole('button', { name: /Revision/ });
 const confirmButton = () => screen.getByRole('button', { name: 'Reset & Start Again' });
+
+/** Keeps a closing dialog mounted, as its close animation does in a browser. */
+function mockEndlessAnimation() {
+  Element.prototype.getAnimations = () => [
+    { finished: new Promise<Animation>(() => {}) } as Animation,
+  ];
+}
 
 describe('VocabularyPage Speed Quiz launch', () => {
   beforeEach(() => {
     mockedApiClient.get.mockReset().mockResolvedValue({ data: { dueCount: 0 } });
     mockedApiClient.post.mockReset();
+  });
+
+  afterEach(() => {
+    // jsdom does not implement it
+    delete (Element.prototype as Partial<Element>).getAnimations;
   });
 
   it('opens the quiz with its words and the pool of wrong options', async () => {
@@ -203,6 +216,54 @@ describe('VocabularyPage Speed Quiz launch', () => {
     expect(postedUrls()).toEqual([START_URL, RESET_URL, START_URL, START_URL]);
   });
 
+  it('starts one quiz when the reset is confirmed again while the dialog closes', async () => {
+    mockEndlessAnimation();
+    let openQuiz = (_quiz: typeof QUIZ) => {};
+    const pendingQuiz = new Promise<typeof QUIZ>((resolve) => {
+      openQuiz = resolve;
+    });
+    mockPost({ [START_URL]: [EXHAUSTED, pendingQuiz, QUIZ], [RESET_URL]: ['', ''] });
+    const user = renderPage();
+    await user.click(speedQuizCard());
+    await screen.findByRole('alertdialog');
+    await user.click(confirmButton());
+    await waitFor(() => expect(postedUrls()).toEqual([START_URL, RESET_URL, START_URL]));
+
+    fireEvent.click(confirmButton());
+    await act(async () => openQuiz(QUIZ));
+
+    expect(await screen.findByText('quiz page')).toBeInTheDocument();
+    expect(postedUrls()).toEqual([START_URL, RESET_URL, START_URL]);
+  });
+
+  it('starts one quiz when the reset is confirmed twice at once', async () => {
+    mockPost({ [START_URL]: [EXHAUSTED, QUIZ, QUIZ], [RESET_URL]: ['', ''] });
+    const user = renderPage();
+    await user.click(speedQuizCard());
+    await screen.findByRole('alertdialog');
+
+    const confirm = confirmButton();
+    fireEvent.click(confirm);
+    fireEvent.click(confirm);
+
+    expect(await screen.findByText('quiz page')).toBeInTheDocument();
+    expect(postedUrls().filter((url) => url === START_URL)).toHaveLength(2);
+  });
+
+  it('drops the Revision warning when Speed Quiz is started', async () => {
+    mockPost({ [REVIEW_URL]: [plainNotFoundError], [START_URL]: [EXHAUSTED] });
+    const user = renderPage();
+    await user.click(revisionCard());
+    expect(await screen.findByText(en.dictionary.review.noWordsDue)).toBeInTheDocument();
+
+    await user.click(speedQuizCard());
+    await screen.findByRole('alertdialog');
+    await user.click(screen.getByRole('button', { name: 'Back' }));
+
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
   it('starts a practice mode as before', async () => {
     const { sessionId, items, totalQuestions } = QUIZ;
     mockPost({ [START_URL]: [{ sessionId, items, totalQuestions }] });
@@ -226,7 +287,7 @@ describe('VocabularyPage Speed Quiz launch', () => {
     const steps: [() => HTMLElement, string][] = [
       [practiceCard, NO_WORDS],
       [speedQuizCard, NOT_ENOUGH_WORDS],
-      [() => screen.getByRole('button', { name: /Revision/ }), en.dictionary.review.noWordsDue],
+      [revisionCard, en.dictionary.review.noWordsDue],
       [practiceCard, NO_WORDS],
     ];
     for (const [card, message] of steps) {

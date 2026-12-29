@@ -7,7 +7,7 @@
  * dialog offers to reset the cycle and start again.
  * @usedBy AppRouter (/exercises/vocabulary)
  */
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import type { ReactNode } from 'react';
@@ -125,19 +125,25 @@ export function VocabularyPage() {
     launch: handleStartReview,
     loading: reviewLoading,
     error: reviewError,
+    clearError: clearReviewError,
   } = useLaunchDictionaryReview('/exercises/vocabulary');
   const [pendingDirection, setPendingDirection] = useState<ExerciseDirection | null>(null);
   const [speedQuizLoading, setSpeedQuizLoading] = useState(false);
   const [speedQuizError, setSpeedQuizError] = useState<'notEnoughWords' | 'general' | null>(null);
   const [resetDialogOpen, setResetDialogOpen] = useState(false);
+  const speedQuizLaunchingRef = useRef(false);
 
   /** Drops the alerts of earlier launches, so only the alert of the last one is shown. */
   const clearErrors = () => {
     setSpeedQuizError(null);
     startPractice.reset();
+    clearReviewError();
   };
 
   const launchSpeedQuiz = async () => {
+    // A ref, because a second call can come before the loading state is rendered
+    if (speedQuizLaunchingRef.current) return;
+    speedQuizLaunchingRef.current = true;
     setSpeedQuizLoading(true);
     clearErrors();
     try {
@@ -157,6 +163,7 @@ export function VocabularyPage() {
     } catch (err) {
       setSpeedQuizError(isNotEnoughLearnedWordsError(err) ? 'notEnoughWords' : 'general');
     } finally {
+      speedQuizLaunchingRef.current = false;
       setSpeedQuizLoading(false);
     }
   };
@@ -242,7 +249,7 @@ export function VocabularyPage() {
             <AlertTitle>{t('exercises.speedQuiz.notEnoughWords')}</AlertTitle>
           </Alert>
         )}
-        {reviewError && !speedQuizError && !startPractice.isError && (
+        {reviewError && (
           <Alert className="mb-4 border-warning-border text-warning-muted-foreground">
             <TriangleAlertIcon />
             <AlertTitle>{t('dictionary.review.noWordsDue')}</AlertTitle>

@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
@@ -34,6 +35,8 @@ describe('SpeedQuizResetDialog', () => {
   });
 
   afterEach(async () => {
+    // jsdom does not implement it
+    delete (Element.prototype as Partial<Element>).getAnimations;
     await act(async () => {
       await i18n.changeLanguage('en');
     });
@@ -92,6 +95,33 @@ describe('SpeedQuizResetDialog', () => {
 
     await act(async () => finishReset());
     expect(onReset).toHaveBeenCalledTimes(1);
+  });
+
+  it('cannot be confirmed again while it closes, but can after it is reopened', async () => {
+    // Keeps the closing dialog mounted, as its close animation does in a browser.
+    Element.prototype.getAnimations = () => [
+      { finished: new Promise<Animation>(() => {}) } as Animation,
+    ];
+    let setOpen = (_open: boolean) => {};
+    function Parent() {
+      const [open, setOpenState] = useState(true);
+      setOpen = setOpenState;
+      return (
+        <SpeedQuizResetDialog open={open} onReset={() => setOpenState(false)} onClose={jest.fn()} />
+      );
+    }
+    renderWithProviders(<Parent />);
+    const user = userEvent.setup();
+    const dialog = screen.getByRole('alertdialog');
+
+    await user.click(confirmButton());
+    await waitFor(() => expect(dialog).toHaveAttribute('data-closed'));
+    await act(async () => {});
+    expect(confirmButton()).toBeDisabled();
+
+    act(() => setOpen(true));
+    await user.click(confirmButton());
+    await waitFor(() => expect(mockedApiClient.post).toHaveBeenCalledTimes(2));
   });
 
   it('shows an error when the reset fails and allows another try', async () => {

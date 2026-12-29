@@ -13,8 +13,10 @@ export function useLaunchDictionaryReview(backPath: string) {
   const [loading, startTransition] = useTransition();
   const [error, setError] = useState(false);
 
+  const clearError = () => setError(false);
+
   const launch = async () => {
-    setError(false);
+    clearError();
     startTransition(async () => {
       try {
         const result = await startReview.mutateAsync({});
@@ -33,5 +35,5 @@ export function useLaunchDictionaryReview(backPath: string) {
     });
   };
 
-  return { launch, loading, error };
+  return { launch, loading, error, clearError };
 }

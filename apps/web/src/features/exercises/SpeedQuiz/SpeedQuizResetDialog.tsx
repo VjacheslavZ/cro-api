@@ -64,7 +64,8 @@ export function SpeedQuizResetDialog({ open, onReset, onClose }: SpeedQuizResetD
           <AlertDialogCancel disabled={resetCycle.isPending}>
             {t('exercises.cycle.back')}
           </AlertDialogCancel>
-          <AlertDialogAction onClick={handleReset} disabled={resetCycle.isPending}>
+          {/* The dialog stays clickable during its close animation, hence the `open` check. */}
+          <AlertDialogAction onClick={handleReset} disabled={resetCycle.isPending || !open}>
             {t('exercises.cycle.resetAndStart')}
           </AlertDialogAction>
         </AlertDialogFooter>
