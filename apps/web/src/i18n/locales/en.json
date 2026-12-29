@@ -116,7 +116,9 @@
       "timeUp": "Time's up!",
       "correct": "Correct!",
       "wrongAnswer": "Correct answer: {{answer}}",
-      "progress": "{{done}} / {{total}}"
+      "progress": "{{done}} / {{total}}",
+      "cycleExhaustedTitle": "All learned words passed",
+      "cycleExhausted": "You've gone through all your learned words in Speed Quiz. Reset and go through them again? Their learning progress won't change."
     },
     "learnWords": {
       "setupTitle": "Learn Words",
