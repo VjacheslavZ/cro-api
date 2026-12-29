@@ -10,6 +10,8 @@ import { FinishPracticeDto } from './dto/finish-practice.dto';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type MockFn = ReturnType<typeof mock.fn<any>>;
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type MockArgs = { where?: any; data?: any };
 
 function createMockPrisma() {
   return {
@@ -577,6 +579,158 @@ describe('DictionaryPracticeService', () => {
       assert.equal(updateArgs.data.status, 'COMPLETED');
       assert.equal(updateArgs.data.correctAnswers, 1);
       assert.equal(updateArgs.data.xpEarned, 5);
+    });
+
+    describe('Speed Quiz cycle', () => {
+      function mockSession(isSpeedQuiz: boolean) {
+        prisma.dictionaryPracticeSession.findUnique.mock.mockImplementation(async () => ({
+          id: 'session1',
+          userId: 'user1',
+          status: 'IN_PROGRESS',
+          totalQuestions: 3,
+          isSpeedQuiz,
+        }));
+        gamificationService.awardXpAndUpdateStreak.mock.mockImplementation(async () => ({
+          xpEarned: 10,
+          xpTotal: 10,
+          currentStreak: 1,
+          longestStreak: 1,
+        }));
+      }
+
+      const answer = (wordId: string, isCorrect: boolean) => ({
+        wordId,
+        givenAnswer: isCorrect ? 'right' : 'wrong',
+        isCorrect,
+      });
+
+      it('should mark words answered correctly at once or on the retry, limited to the owner', async () => {
+        mockSession(true);
+
+        const dto: FinishPracticeDto = {
+          answers: [
+            answer('first-try', true),
+            answer('retried', false),
+            answer('failed', false),
+            answer('retried', true),
+            answer('failed', false),
+          ],
+          speedQuizOutcomes: [{ wordId: 'failed', progressTarget: 0 }],
+        };
+        await service.finishSession('user1', 'session1', dto);
+
+        assert.equal(prisma.dictionaryWordProgress.updateMany.mock.callCount(), 1);
+        assert.deepEqual(prisma.dictionaryWordProgress.updateMany.mock.calls[0].arguments[0], {
+          where: { wordId: { in: ['first-try', 'retried'] }, word: { userId: 'user1' } },
+          data: { speedQuizPassed: true },
+        });
+        assert.equal(prisma.$transaction.mock.callCount(), 1);
+        assert.equal(prisma.$transaction.mock.calls[0].arguments[0].length, 2);
+      });
+
+      it('should mark a repeated word once and skip one that also has a zero target', async () => {
+        mockSession(true);
+
+        await service.finishSession('user1', 'session1', {
+          answers: [answer('twice', true), answer('twice', true), answer('contradictory', true)],
+          speedQuizOutcomes: [{ wordId: 'contradictory', progressTarget: 0 }],
+        });
+
+        const { where } = prisma.dictionaryWordProgress.updateMany.mock.calls[0].arguments[0];
+        assert.deepEqual(where.wordId, { in: ['twice'] });
+      });
+
+      it('should mark nothing when every answer is wrong', async () => {
+        mockSession(true);
+
+        await service.finishSession('user1', 'session1', {
+          answers: [answer('word1', false), answer('word1', false)],
+          speedQuizOutcomes: [{ wordId: 'word1', progressTarget: 0 }],
+        });
+
+        assert.equal(prisma.dictionaryWordProgress.updateMany.mock.callCount(), 0);
+        assert.equal(prisma.dictionaryPracticeSession.update.mock.callCount(), 1);
+      });
+
+      for (const exerciseType of ['word-to-translate', undefined]) {
+        it(`should mark nothing in another session with exerciseType ${exerciseType}`, async () => {
+          mockSession(false);
+
+          await service.finishSession('user1', 'session1', {
+            answers: [answer('word1', true)],
+            exerciseType,
+          });
+
+          assert.equal(prisma.dictionaryWordProgress.updateMany.mock.callCount(), 0);
+          assert.equal(prisma.dictionaryPracticeSession.update.mock.callCount(), 1);
+        });
+      }
+
+      it('should neither mark words nor complete the session when awarding XP fails', async () => {
+        mockSession(true);
+        gamificationService.awardXpAndUpdateStreak.mock.mockImplementation(async () => {
+          throw new Error('XP failed');
+        });
+
+        await assert.rejects(
+          () => service.finishSession('user1', 'session1', { answers: [answer('word1', true)] }),
+          /XP failed/,
+        );
+
+        assert.equal(prisma.dictionaryWordProgress.updateMany.mock.callCount(), 0);
+        assert.equal(prisma.dictionaryPracticeSession.update.mock.callCount(), 0);
+      });
+
+      it('should serve 70 words in quizzes of 30, 30 and 10 without repeats, then report the end', async () => {
+        const words = createLearnedWords(70, 0);
+        const sessions = new Map<string, Record<string, unknown>>();
+        prisma.userDictionaryWord.findMany.mock.mockImplementation(async () =>
+          structuredClone(words),
+        );
+        prisma.dictionaryPracticeSession.create.mock.mockImplementation(
+          async ({ data }: MockArgs) => {
+            const session = { id: `session${sessions.size}`, status: 'IN_PROGRESS', ...data };
+            sessions.set(session.id, session);
+            return session;
+          },
+        );
+        prisma.dictionaryPracticeSession.findUnique.mock.mockImplementation(
+          async ({ where }: MockArgs) => sessions.get(where.id),
+        );
+        prisma.dictionaryPracticeSession.update.mock.mockImplementation(
+          async ({ where, data }: MockArgs) => Object.assign(sessions.get(where.id)!, data),
+        );
+        prisma.dictionaryWordProgress.updateMany.mock.mockImplementation(
+          async ({ where, data }: MockArgs) => {
+            for (const word of words) {
+              if (where.wordId.in.includes(word.id)) Object.assign(word.progress, data);
+            }
+          },
+        );
+        gamificationService.awardXpAndUpdateStreak.mock.mockImplementation(async () => ({
+          xpEarned: 10,
+          xpTotal: 10,
+          currentStreak: 1,
+          longestStreak: 1,
+        }));
+
+        const sizes: number[] = [];
+        const served: string[] = [];
+        let quiz = await service.startSpeedQuiz('user1');
+        while (!quiz.cycleExhausted && sizes.length < 10) {
+          const quizIds = quiz.items.map((i) => i.wordId);
+          sizes.push(quizIds.length);
+          served.push(...quizIds);
+          await service.finishSession('user1', quiz.sessionId, {
+            answers: quizIds.map((id) => answer(id, true)),
+          });
+          quiz = await service.startSpeedQuiz('user1');
+        }
+
+        assert.deepEqual(sizes, [30, 30, 10]);
+        assert.equal(new Set(served).size, 70);
+        assert.deepEqual(quiz, { cycleExhausted: true });
+      });
     });
   });
 });

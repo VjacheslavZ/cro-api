@@ -33,6 +33,15 @@ function getProgressColumn(exerciseType: string): ProgressColumn {
   return map[exerciseType];
 }
 
+/** Words with a correct answer on the first try or the retry, except those reset to 0. */
+function getPassedWordIds({ answers, speedQuizOutcomes = [] }: FinishPracticeDto): string[] {
+  const failed = new Set(
+    speedQuizOutcomes.filter((o) => o.progressTarget === 0).map((o) => o.wordId),
+  );
+  const passed = answers.filter((a) => a.isCorrect && !failed.has(a.wordId)).map((a) => a.wordId);
+  return [...new Set(passed)];
+}
+
 @Injectable()
 export class DictionaryPracticeService {
   constructor(
@@ -228,6 +237,16 @@ export class DictionaryPracticeService {
     };
   }
 
+  /**
+   * Finishes a practice session: saves the answers, updates word progress, awards XP and, for a
+   * Speed Quiz, marks the words answered correctly as passed in the current cycle.
+   * @param userId - The authenticated user's ID
+   * @param sessionId - The session to finish
+   * @param dto - FinishPracticeDto with the answers, exercise type and Speed Quiz outcomes
+   * @returns The session result with the earned XP and the current streak
+   * @throws NotFoundException for an unknown session, ForbiddenException for another user's or an
+   *   already completed session
+   */
   async finishSession(userId: string, sessionId: string, dto: FinishPracticeDto) {
     const { answers, exerciseType } = dto;
 
@@ -313,16 +332,31 @@ export class DictionaryPracticeService {
       correctAnswers,
     );
 
-    // Update session
-    await this.prisma.dictionaryPracticeSession.update({
-      where: { id: sessionId },
-      data: {
-        status: SessionStatus.COMPLETED,
-        correctAnswers,
-        xpEarned: gamification.xpEarned,
-        completedAt: new Date(),
-      },
-    });
+    // Only the server sets isSpeedQuiz, so the request cannot choose to mark words as passed
+    const passedWordIds = session.isSpeedQuiz ? getPassedWordIds(dto) : [];
+
+    // Complete the session and mark its passed words together: an unfinished quiz passes nothing
+    await this.prisma.$transaction([
+      ...(passedWordIds.length > 0
+        ? [
+            this.prisma.dictionaryWordProgress.updateMany({
+              // Checked through the word: the upsert above can create a progress row with the
+              // caller's userId for another student's word
+              where: { wordId: { in: passedWordIds }, word: { userId } },
+              data: { speedQuizPassed: true },
+            }),
+          ]
+        : []),
+      this.prisma.dictionaryPracticeSession.update({
+        where: { id: sessionId },
+        data: {
+          status: SessionStatus.COMPLETED,
+          correctAnswers,
+          xpEarned: gamification.xpEarned,
+          completedAt: new Date(),
+        },
+      }),
+    ]);
 
     return {
       sessionId,
