@@ -1,0 +1,160 @@
+{
+  "version": 1,
+  "slug": "speed-quiz-word-cycle",
+  "title": "в упражнение быстрый теест всегда попадают одни и теже слова, нужно что-бы слова каждый раз не повторялись + кода все слова пройдене необходиму ведомить пользователя и предложить сбросить также",
+  "branch": "factory/speed-quiz-word-cycle",
+  "createdAt": "2026-12-29T14:38:43.551Z",
+  "updatedAt": "2026-12-29T15:21:59.026Z",
+  "stage": "ship",
+  "stages": {
+    "spec": {
+      "status": "done",
+      "attempts": 2,
+      "feedback": [
+        {
+          "at": "2026-12-29T14:41:12.621Z",
+          "reason": "сделай всю доку на английском"
+        }
+      ],
+      "startedAt": "2026-12-29T14:41:12.650Z",
+      "completedAt": "2026-12-29T14:41:12.743Z",
+      "approvedAt": "2026-12-29T14:41:34.834Z",
+      "approvedBy": "user"
+    },
+    "plan": {
+      "status": "done",
+      "attempts": 1,
+      "feedback": [],
+      "startedAt": "2026-12-29T14:41:47.817Z",
+      "completedAt": "2026-12-29T14:46:33.097Z",
+      "approvedAt": "2026-12-29T14:49:01.353Z",
+      "approvedBy": "user"
+    },
+    "build": {
+      "status": "done",
+      "attempts": 1,
+      "feedback": [],
+      "startedAt": "2026-12-29T14:49:10.134Z",
+      "completedAt": "2026-12-29T15:07:01.488Z"
+    },
+    "verify": {
+      "status": "done",
+      "attempts": 1,
+      "feedback": [],
+      "startedAt": "2026-12-29T15:07:04.079Z",
+      "completedAt": "2026-12-29T15:07:35.877Z"
+    },
+    "review": {
+      "status": "done",
+      "attempts": 1,
+      "feedback": [],
+      "startedAt": "2026-12-29T15:07:49.751Z",
+      "completedAt": "2026-12-29T15:21:56.366Z"
+    },
+    "ship": {
+      "status": "in_progress",
+      "attempts": 1,
+      "feedback": [],
+      "startedAt": "2026-12-29T15:21:59.025Z"
+    }
+  },
+  "pr": null,
+  "history": [
+    {
+      "at": "2026-12-29T14:38:43.551Z",
+      "event": "created",
+      "stage": "spec",
+      "note": "в упражнение быстрый теест всегда попадают одни и теже слова, нужно что-бы слова каждый раз не повторялись + кода все слова пройдене необходиму ведомить пользователя и предложить сбросить также"
+    },
+    {
+      "at": "2026-12-29T14:38:43.581Z",
+      "event": "started",
+      "stage": "spec"
+    },
+    {
+      "at": "2026-12-29T14:40:16.446Z",
+      "event": "awaiting_approval",
+      "stage": "spec"
+    },
+    {
+      "at": "2026-12-29T14:41:12.622Z",
+      "event": "rejected",
+      "stage": "spec",
+      "note": "сделай всю доку на английском"
+    },
+    {
+      "at": "2026-12-29T14:41:12.650Z",
+      "event": "started",
+      "stage": "spec"
+    },
+    {
+      "at": "2026-12-29T14:41:12.743Z",
+      "event": "awaiting_approval",
+      "stage": "spec"
+    },
+    {
+      "at": "2026-12-29T14:41:34.835Z",
+      "event": "approved",
+      "stage": "spec",
+      "note": "user"
+    },
+    {
+      "at": "2026-12-29T14:41:47.818Z",
+      "event": "started",
+      "stage": "plan"
+    },
+    {
+      "at": "2026-12-29T14:46:33.098Z",
+      "event": "awaiting_approval",
+      "stage": "plan"
+    },
+    {
+      "at": "2026-12-29T14:49:01.354Z",
+      "event": "approved",
+      "stage": "plan",
+      "note": "user"
+    },
+    {
+      "at": "2026-12-29T14:49:10.134Z",
+      "event": "started",
+      "stage": "build"
+    },
+    {
+      "at": "2026-12-29T14:50:10.266Z",
+      "event": "base",
+      "stage": "build",
+      "note": "origin/staging"
+    },
+    {
+      "at": "2026-12-29T15:07:01.488Z",
+      "event": "completed",
+      "stage": "build"
+    },
+    {
+      "at": "2026-12-29T15:07:04.079Z",
+      "event": "started",
+      "stage": "verify"
+    },
+    {
+      "at": "2026-12-29T15:07:35.877Z",
+      "event": "completed",
+      "stage": "verify"
+    },
+    {
+      "at": "2026-12-29T15:07:49.751Z",
+      "event": "started",
+      "stage": "review"
+    },
+    {
+      "at": "2026-12-29T15:21:56.367Z",
+      "event": "completed",
+      "stage": "review"
+    },
+    {
+      "at": "2026-12-29T15:21:59.026Z",
+      "event": "started",
+      "stage": "ship"
+    }
+  ],
+  "baseRef": "origin/staging"
+}
