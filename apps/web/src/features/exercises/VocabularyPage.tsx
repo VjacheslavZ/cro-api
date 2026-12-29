@@ -228,7 +228,8 @@ export function VocabularyPage() {
     },
   ];
 
-  const anyPending = speedQuizLoading || pendingDirection !== null;
+  /** One launch at a time: a second one would drop the alert of the first or add its own. */
+  const anyPending = speedQuizLoading || reviewLoading || pendingDirection !== null;
 
   return (
     <PageContainer size="md" className="py-12">
@@ -297,7 +298,7 @@ export function VocabularyPage() {
             }
             description={t('exercises.vocabulary.revisionDesc')}
             loading={reviewLoading}
-            disabled={reviewLoading}
+            disabled={anyPending}
             onClick={() => {
               clearErrors();
               void handleStartReview();
@@ -318,7 +319,7 @@ export function VocabularyPage() {
               title={t(titleKey)}
               description={t(descKey)}
               loading={pendingDirection === direction}
-              disabled={pendingDirection !== null}
+              disabled={anyPending}
               onClick={() => handleStart(direction)}
             />
           ))}

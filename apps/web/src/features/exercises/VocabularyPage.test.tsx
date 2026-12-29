@@ -80,6 +80,19 @@ const speedQuizCard = () => screen.getByRole('button', { name: /Speed Quiz/ });
 const practiceCard = () =>
   screen.getByRole('button', { name: new RegExp(en.exercises.vocabulary.matching) });
 const revisionCard = () => screen.getByRole('button', { name: /Revision/ });
+const learnWordsCard = () =>
+  screen.getByRole('button', { name: new RegExp(en.exercises.vocabulary.learnWords) });
+/** Speed Quiz, Revision and the four practice modes. */
+const launchCards = () => {
+  const { wordToTranslate, translateToWord, letterPick, matching } = en.exercises.vocabulary;
+  return [
+    speedQuizCard(),
+    revisionCard(),
+    ...[wordToTranslate, translateToWord, letterPick, matching].map((title) =>
+      screen.getByRole('button', { name: new RegExp(title) }),
+    ),
+  ];
+};
 const confirmButton = () => screen.getByRole('button', { name: 'Reset & Start Again' });
 
 /** Keeps a closing dialog mounted, as its close animation does in a browser. */
@@ -276,6 +289,35 @@ describe('VocabularyPage Speed Quiz launch', () => {
       [START_URL, { count: 10, exerciseType: 'matching' }],
     ]);
   });
+
+  it.each([
+    ['a practice mode', practiceCard, START_URL, NO_WORDS],
+    ['Speed Quiz', speedQuizCard, START_URL, GENERAL_ERROR],
+    ['Revision', revisionCard, REVIEW_URL, en.dictionary.review.noWordsDue],
+  ])(
+    'disables every launch card while %s is starting and shows its failure',
+    async (_label, card, url, message) => {
+      let failStart = (_error: unknown) => {};
+      const pendingStart = new Promise((_resolve, reject) => {
+        failStart = reject;
+      });
+      mockPost({ [url]: [pendingStart] });
+      const user = renderPage();
+
+      await user.click(card());
+
+      await waitFor(() => launchCards().forEach((c) => expect(c).toBeDisabled()));
+      expect(learnWordsCard()).toBeEnabled();
+      for (const other of launchCards()) await user.click(other);
+      expect(postedUrls()).toEqual([url]);
+
+      await act(async () => failStart(plainNotFoundError));
+
+      expect(await screen.findByText(message)).toBeInTheDocument();
+      expect(screen.getAllByRole('alert')).toHaveLength(1);
+      await waitFor(() => launchCards().forEach((c) => expect(c).toBeEnabled()));
+    },
+  );
 
   it('shows only the alert of the mode started last', async () => {
     mockPost({
