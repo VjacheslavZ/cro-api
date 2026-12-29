@@ -333,6 +333,8 @@ describe('VocabularyPage Speed Quiz launch', () => {
       [practiceCard, NO_WORDS],
     ];
     for (const [card, message] of steps) {
+      // The Revision alert is rendered just before its transition ends and enables the cards
+      await waitFor(() => expect(card()).toBeEnabled());
       await user.click(card());
       expect(await screen.findByText(message)).toBeInTheDocument();
       expect(screen.getAllByRole('alert')).toHaveLength(1);
