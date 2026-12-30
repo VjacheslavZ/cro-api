@@ -93,6 +93,14 @@ const launchCards = () => {
     ),
   ];
 };
+/**
+ * Clicks a launch card once it is enabled. The Revision alert is rendered just before its
+ * transition ends, so right after that alert the cards can still be disabled.
+ */
+async function launch(user: ReturnType<typeof userEvent.setup>, card: () => HTMLElement) {
+  await waitFor(() => expect(card()).toBeEnabled());
+  await user.click(card());
+}
 const confirmButton = () => screen.getByRole('button', { name: 'Reset & Start Again' });
 
 /** Keeps a closing dialog mounted, as its close animation does in a browser. */
@@ -117,7 +125,7 @@ describe('VocabularyPage Speed Quiz launch', () => {
     mockPost({ [START_URL]: [QUIZ] });
     const user = renderPage();
 
-    await user.click(speedQuizCard());
+    await launch(user, speedQuizCard);
 
     expect(await screen.findByText('quiz page')).toBeInTheDocument();
     expect(mockedApiClient.post.mock.calls).toEqual([[START_URL, { learnedOnly: true }]]);
@@ -133,7 +141,7 @@ describe('VocabularyPage Speed Quiz launch', () => {
     mockPost({ [START_URL]: [EXHAUSTED] });
     const user = renderPage();
 
-    await user.click(speedQuizCard());
+    await launch(user, speedQuizCard);
 
     expect(
       await screen.findByRole('alertdialog', { name: 'All learned words passed' }),
@@ -145,7 +153,7 @@ describe('VocabularyPage Speed Quiz launch', () => {
   it('resets the cycle and opens a new quiz after one confirmation', async () => {
     mockPost({ [START_URL]: [EXHAUSTED, QUIZ], [RESET_URL]: [''] });
     const user = renderPage();
-    await user.click(speedQuizCard());
+    await launch(user, speedQuizCard);
     await screen.findByRole('alertdialog');
 
     await user.click(confirmButton());
@@ -166,7 +174,7 @@ describe('VocabularyPage Speed Quiz launch', () => {
     async (_l, close) => {
       mockPost({ [START_URL]: [EXHAUSTED, EXHAUSTED] });
       const user = renderPage();
-      await user.click(speedQuizCard());
+      await launch(user, speedQuizCard);
       await screen.findByRole('alertdialog');
 
       await close(user);
@@ -174,7 +182,7 @@ describe('VocabularyPage Speed Quiz launch', () => {
       await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
       expect(postedUrls()).toEqual([START_URL]);
 
-      await user.click(speedQuizCard());
+      await launch(user, speedQuizCard);
 
       expect(await screen.findByRole('alertdialog')).toBeInTheDocument();
       expect(postedUrls()).toEqual([START_URL, START_URL]);
@@ -185,7 +193,7 @@ describe('VocabularyPage Speed Quiz launch', () => {
     mockPost({ [START_URL]: [notEnoughWordsError] });
     const user = renderPage();
 
-    await user.click(speedQuizCard());
+    await launch(user, speedQuizCard);
 
     expect(await screen.findByText(NOT_ENOUGH_WORDS)).toBeInTheDocument();
     expect(screen.queryByText(GENERAL_ERROR)).not.toBeInTheDocument();
@@ -200,13 +208,13 @@ describe('VocabularyPage Speed Quiz launch', () => {
     mockPost({ [START_URL]: [error, QUIZ] });
     const user = renderPage();
 
-    await user.click(speedQuizCard());
+    await launch(user, speedQuizCard);
 
     expect(await screen.findByText(GENERAL_ERROR)).toBeInTheDocument();
     expect(screen.getAllByRole('alert')).toHaveLength(1);
     expect(screen.queryByText('quiz page')).not.toBeInTheDocument();
 
-    await user.click(speedQuizCard());
+    await launch(user, speedQuizCard);
 
     expect(await screen.findByText('quiz page')).toBeInTheDocument();
   });
@@ -214,7 +222,7 @@ describe('VocabularyPage Speed Quiz launch', () => {
   it('shows the general error on the page when the start after a reset fails', async () => {
     mockPost({ [START_URL]: [EXHAUSTED, serverError, QUIZ], [RESET_URL]: [''] });
     const user = renderPage();
-    await user.click(speedQuizCard());
+    await launch(user, speedQuizCard);
     await screen.findByRole('alertdialog');
 
     await user.click(confirmButton());
@@ -223,7 +231,7 @@ describe('VocabularyPage Speed Quiz launch', () => {
     await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
     expect(screen.queryByText(NOT_ENOUGH_WORDS)).not.toBeInTheDocument();
 
-    await user.click(speedQuizCard());
+    await launch(user, speedQuizCard);
 
     expect(await screen.findByText('quiz page')).toBeInTheDocument();
     expect(postedUrls()).toEqual([START_URL, RESET_URL, START_URL, START_URL]);
@@ -237,7 +245,7 @@ describe('VocabularyPage Speed Quiz launch', () => {
     });
     mockPost({ [START_URL]: [EXHAUSTED, pendingQuiz, QUIZ], [RESET_URL]: ['', ''] });
     const user = renderPage();
-    await user.click(speedQuizCard());
+    await launch(user, speedQuizCard);
     await screen.findByRole('alertdialog');
     await user.click(confirmButton());
     await waitFor(() => expect(postedUrls()).toEqual([START_URL, RESET_URL, START_URL]));
@@ -252,7 +260,7 @@ describe('VocabularyPage Speed Quiz launch', () => {
   it('starts one quiz when the reset is confirmed twice at once', async () => {
     mockPost({ [START_URL]: [EXHAUSTED, QUIZ, QUIZ], [RESET_URL]: ['', ''] });
     const user = renderPage();
-    await user.click(speedQuizCard());
+    await launch(user, speedQuizCard);
     await screen.findByRole('alertdialog');
 
     const confirm = confirmButton();
@@ -266,10 +274,10 @@ describe('VocabularyPage Speed Quiz launch', () => {
   it('drops the Revision warning when Speed Quiz is started', async () => {
     mockPost({ [REVIEW_URL]: [plainNotFoundError], [START_URL]: [EXHAUSTED] });
     const user = renderPage();
-    await user.click(revisionCard());
+    await launch(user, revisionCard);
     expect(await screen.findByText(en.dictionary.review.noWordsDue)).toBeInTheDocument();
 
-    await user.click(speedQuizCard());
+    await launch(user, speedQuizCard);
     await screen.findByRole('alertdialog');
     await user.click(screen.getByRole('button', { name: 'Back' }));
 
@@ -282,7 +290,7 @@ describe('VocabularyPage Speed Quiz launch', () => {
     mockPost({ [START_URL]: [{ sessionId, items, totalQuestions }] });
     const user = renderPage();
 
-    await user.click(practiceCard());
+    await launch(user, practiceCard);
 
     expect(await screen.findByText('practice page')).toBeInTheDocument();
     expect(mockedApiClient.post.mock.calls).toEqual([
@@ -304,7 +312,7 @@ describe('VocabularyPage Speed Quiz launch', () => {
       mockPost({ [url]: [pendingStart] });
       const user = renderPage();
 
-      await user.click(card());
+      await launch(user, card);
 
       await waitFor(() => launchCards().forEach((c) => expect(c).toBeDisabled()));
       expect(learnWordsCard()).toBeEnabled();
@@ -333,9 +341,7 @@ describe('VocabularyPage Speed Quiz launch', () => {
       [practiceCard, NO_WORDS],
     ];
     for (const [card, message] of steps) {
-      // The Revision alert is rendered just before its transition ends and enables the cards
-      await waitFor(() => expect(card()).toBeEnabled());
-      await user.click(card());
+      await launch(user, card);
       expect(await screen.findByText(message)).toBeInTheDocument();
       expect(screen.getAllByRole('alert')).toHaveLength(1);
     }
