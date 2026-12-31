@@ -30,9 +30,16 @@ const SPEED_QUIZ_RESET_KEYS = [
   'common.error',
 ];
 
+const LEARN_WORDS_RESULT_KEYS = [
+  'learned',
+  'inProgress',
+  'wordProgressLabel',
+  'wordProgressUnavailable',
+].map((key) => `exercises.learnWords.${key}`);
+
 describe('locale files', () => {
   // fallbackLng is 'en', so a key missing in ru/uk would silently show English at runtime.
-  it.each([...CYCLE_PROGRESS_KEYS, ...SPEED_QUIZ_RESET_KEYS])(
+  it.each([...CYCLE_PROGRESS_KEYS, ...SPEED_QUIZ_RESET_KEYS, ...LEARN_WORDS_RESULT_KEYS])(
     '%s exists in en, ru and uk with the same placeholders',
     (key) => {
       const reference = lookup(en as Tree, key);
