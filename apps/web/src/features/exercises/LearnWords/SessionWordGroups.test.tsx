@@ -88,7 +88,7 @@ describe('SessionWordGroups', () => {
 
   // jsdom has no layout: this covers the markup and classes only, the real layout at 320 px is
   // checked by apps/e2e/tests/learn-words-results.spec.ts
-  it('lists 20 long words with wrapping text and never hides a bar', () => {
+  it('lists 20 long words with wrapping text and never hides a bar or percent', () => {
     const words = Array.from({ length: 20 }, (_, i) => word(`${'dugačka'.repeat(14)}${i}`, 25));
     render(<SessionWordGroups words={words} />);
 
@@ -102,8 +102,10 @@ describe('SessionWordGroups', () => {
     }
     const bars = screen.getAllByRole('progressbar');
     expect(bars).toHaveLength(20);
-    for (const bar of bars) {
-      for (let node: Element | null = bar; node; node = node.parentElement) {
+    const percents = screen.getAllByText('25%');
+    expect(percents).toHaveLength(20);
+    for (const shown of [...bars, ...percents]) {
+      for (let node: Element | null = shown; node; node = node.parentElement) {
         expect(node.getAttribute('class') ?? '').not.toMatch(/(^|[\s:])(hidden|invisible)(\s|$)/);
       }
     }

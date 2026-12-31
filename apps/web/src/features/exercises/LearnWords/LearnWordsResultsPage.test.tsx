@@ -11,7 +11,7 @@ import {
 } from 'react-router-dom';
 import type { FinishDictionaryPracticeResponse, PracticeWordProgress } from '@cro/shared';
 
-import '../../../i18n';
+import i18n from '../../../i18n';
 import { apiClient } from '../../../api/client';
 import { fetchMe } from '../../../api/auth';
 import { AuthGuard } from '../../../app/guards';
@@ -225,6 +225,21 @@ describe('LearnWordsResultsPage', () => {
 
     await clickButton('Back to Dictionary');
     expect(await screen.findByTestId('location')).toHaveTextContent('/dictionary/my');
+  });
+
+  it.each([
+    ['ru', 'Не удалось загрузить прогресс слов. Его можно посмотреть в словаре.'],
+    ['uk', 'Не вдалося завантажити прогрес слів. Його можна переглянути у словнику.'],
+  ])('shows the message in the interface language (%s)', async (lng, message) => {
+    await i18n.changeLanguage(lng);
+    try {
+      renderResults({ allResults: results(), wordIds: ['w1'] });
+
+      expect(screen.getByText(message)).toBeInTheDocument();
+      expect(screen.queryByText(UNAVAILABLE)).not.toBeInTheDocument();
+    } finally {
+      await act(() => i18n.changeLanguage('en'));
+    }
   });
 
   it('leaves out a word without progress and shows the others without the message', () => {
