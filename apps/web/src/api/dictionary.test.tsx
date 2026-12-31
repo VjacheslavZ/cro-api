@@ -6,6 +6,7 @@ import { SPEED_QUIZ_NOT_ENOUGH_WORDS } from '@cro/shared';
 import { apiClient } from './client';
 import {
   isNotEnoughLearnedWordsError,
+  useFinishDictionaryPractice,
   useResetSpeedQuizCycle,
   useStartSpeedQuiz,
 } from './dictionary';
@@ -51,6 +52,30 @@ describe('Speed Quiz hooks', () => {
     expect(mockedApiClient.post.mock.calls).toEqual([
       ['/dictionary/practice/speed-quiz/cycle-reset'],
     ]);
+  });
+});
+
+describe('useFinishDictionaryPractice', () => {
+  it('marks the cached My Dictionary lists as outdated, so they are refetched', async () => {
+    mockedApiClient.post.mockReset().mockResolvedValue({ data: { sessionId: 's1' } });
+    const queryClient = new QueryClient();
+    const wordsKey = ['dictionary-words', { sort: 'word' }];
+    const otherKey = ['dictionary-collections'];
+    queryClient.setQueryData(wordsKey, { pages: [], pageParams: [] });
+    queryClient.setQueryData(otherKey, []);
+    const { result } = renderHook(() => useFinishDictionaryPractice(), {
+      wrapper: ({ children }: { children: ReactNode }) => (
+        <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+      ),
+    });
+    expect(queryClient.getQueryState(wordsKey)?.isInvalidated).toBe(false);
+
+    await act(async () => {
+      await result.current.mutateAsync({ sessionId: 's1', answers: [], exerciseType: 'matching' });
+    });
+
+    expect(queryClient.getQueryState(wordsKey)?.isInvalidated).toBe(true);
+    expect(queryClient.getQueryState(otherKey)?.isInvalidated).toBe(false);
   });
 });
 

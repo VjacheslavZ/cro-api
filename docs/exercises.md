@@ -98,7 +98,8 @@ Each word tracks 4 independent progress values (0–100%), one per exercise type
 - Incorrect answer: leaves that type unchanged
 - Applies to Learn Words and to the four standalone practice modes
 - `progressPercent` in My Dictionary = average of all 4 types
-- `isLearned = true` when all 4 types are at 100%
+- `isLearned = true` when all 4 types are at 100%. `progressPercent` is rounded, so 100/100/100/99 shows 100% but is not learned
+- Both values come from `summarizeWordProgress` (`apps/api/src/modules/dictionary/word-progress.ts`), which My Dictionary and the finish response share
 
 ### Database Schema
 
@@ -131,6 +132,25 @@ matchingPercent         Int @default(0)
 ```
 A correct answer sets that type's progress column to 100; an incorrect one leaves it unchanged. `totalAttempts`/`correctAttempts` are updated for every answer; without `exerciseType` no progress column is set to 100. Speed Quiz sends no `exerciseType`; what it changes besides the counters is described in [Speed Quiz](#speed-quiz).
 
+With `exerciseType` the response also has `wordProgress`, the state of the answered words after the answers are saved:
+```json
+{
+  "sessionId": "uuid",
+  "correctAnswers": 1,
+  "totalQuestions": 1,
+  "xpEarned": 10,
+  "newXpTotal": 130,
+  "currentStreak": 2,
+  "longestStreak": 4,
+  "wordProgress": [
+    { "wordId": "uuid1", "wordHr": "voda", "translation": "water", "progressPercent": 50, "isLearned": false }
+  ]
+}
+```
+- The field is absent without `exerciseType` (Speed Quiz) and when the progress could not be read. The session is saved by then, so a failed read is logged and does not fail the request.
+- It contains only words that belong to the student. The owner is checked on the word, not on its progress row: the answer upsert can create a row with the caller's `userId` for another student's word.
+- The words come in no particular order, from one query.
+
 **`GET /dictionary/words`** — new `sort` param (`newest` | `oldest` | `progress`). Response now includes per-type progress fields and `isLearned`.
 
 ### Frontend Components
@@ -140,7 +160,19 @@ A correct answer sets that type's progress column to 100; an incorrect one leave
 | `LearnWords/LearnWordsSetupPage.tsx` | Word count + filter selection |
 | `LearnWords/LearnWordsPreviewPage.tsx` | One-word-at-a-time preview before exercises |
 | `LearnWords/LearnWordsSessionPage.tsx` | Orchestrates 4 sequential exercises |
-| `LearnWords/LearnWordsResultsPage.tsx` | Aggregate results after all 4 steps |
+| `LearnWords/LearnWordsResultsPage.tsx` | Aggregate results after all 4 steps, with the session words |
+| `LearnWords/SessionWordGroups.tsx` | "Learned" and "In progress" word groups on the results page |
+
+### Results Page
+
+The session page passes `{ allResults, wordIds, collectionId }` in the router state; there is no extra request.
+
+- The words come from `wordProgress` of the **last** finish response only, because earlier steps hold intermediate percents. They follow `wordIds`, the order chosen for the session.
+- The session page must not pass its `words`: their percents are from before the session.
+- A word goes to "Learned" by `isLearned`, not by a percent of 100. An empty group is not rendered.
+- A word without progress is left out. When no word is left or the field is absent, a message replaces the groups; the score and buttons do not change.
+- The router state survives a reload, the browser's Back button and `AuthGuard` unmounting the page after a failed `fetchMe()`. Component state would not survive the last one, so the words are not kept there.
+- Without a finished session in the state the page redirects to the setup page.
 
 ---
 

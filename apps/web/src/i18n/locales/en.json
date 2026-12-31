@@ -139,7 +139,10 @@
       "totalScore": "Total: {{correct}} / {{total}}",
       "backToDictionary": "Back to Dictionary",
       "learnAgain": "Learn Again",
-      "learned": "Learned"
+      "learned": "Learned",
+      "inProgress": "In progress",
+      "wordProgressLabel": "Progress: {{word}}",
+      "wordProgressUnavailable": "Word progress could not be loaded. You can check it in My Dictionary."
     },
     "matching": {
       "progress": "{{matched}} / {{total}} matched",

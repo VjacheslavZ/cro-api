@@ -1,7 +1,7 @@
-import { describe, it, beforeEach, mock } from 'node:test';
+import { describe, it, afterEach, beforeEach, mock } from 'node:test';
 import * as assert from 'node:assert/strict';
 
-import { NotFoundException } from '@nestjs/common';
+import { Logger, NotFoundException } from '@nestjs/common';
 import { normalizeAnswer, SPEED_QUIZ_NOT_ENOUGH_WORDS } from '@cro/shared';
 
 import { DictionaryPracticeService } from './dictionary-practice.service';
@@ -16,7 +16,7 @@ type MockArgs = { where?: any; data?: any };
 function createMockPrisma() {
   return {
     userDictionaryWord: {
-      findMany: mock.fn() as MockFn,
+      findMany: mock.fn(async () => []) as MockFn,
     },
     dictionaryPracticeSession: {
       create: mock.fn() as MockFn,
@@ -579,6 +579,137 @@ describe('DictionaryPracticeService', () => {
       assert.equal(updateArgs.data.status, 'COMPLETED');
       assert.equal(updateArgs.data.correctAnswers, 1);
       assert.equal(updateArgs.data.xpEarned, 5);
+    });
+
+    describe('wordProgress', () => {
+      const percents = (letterPickPercent: number, matchingPercent: number) => ({
+        wordToTranslatePercent: 100,
+        translateToWordPercent: 100,
+        letterPickPercent,
+        matchingPercent,
+      });
+
+      const finish = (wordIds: string[], exerciseType?: string) =>
+        service.finishSession('user1', 'session1', {
+          answers: wordIds.map((wordId) => ({ wordId, givenAnswer: 'secret', isCorrect: true })),
+          exerciseType,
+        });
+
+      beforeEach(() => {
+        prisma.dictionaryPracticeSession.findUnique.mock.mockImplementation(async () => ({
+          id: 'session1',
+          userId: 'user1',
+          status: 'IN_PROGRESS',
+          totalQuestions: 3,
+        }));
+        gamificationService.awardXpAndUpdateStreak.mock.mockImplementation(async () => ({
+          xpEarned: 30,
+          xpTotal: 130,
+          currentStreak: 2,
+          longestStreak: 4,
+        }));
+      });
+
+      afterEach(() => mock.restoreAll());
+
+      it('should return the text, percent and learned state of each word next to the existing fields', async () => {
+        prisma.userDictionaryWord.findMany.mock.mockImplementation(async () => [
+          { id: 'word1', wordHr: 'kruh', translation: 'bread', progress: percents(100, 100) },
+          { id: 'word2', wordHr: 'voda', translation: 'water', progress: percents(0, 0) },
+          { id: 'word3', wordHr: 'kava', translation: 'coffee', progress: null },
+        ]);
+
+        const result = await finish(['word1', 'word2', 'word3'], 'matching');
+
+        assert.deepEqual(result, {
+          sessionId: 'session1',
+          correctAnswers: 3,
+          totalQuestions: 3,
+          xpEarned: 30,
+          newXpTotal: 130,
+          currentStreak: 2,
+          longestStreak: 4,
+          wordProgress: [
+            {
+              wordId: 'word1',
+              wordHr: 'kruh',
+              translation: 'bread',
+              progressPercent: 100,
+              isLearned: true,
+            },
+            {
+              wordId: 'word2',
+              wordHr: 'voda',
+              translation: 'water',
+              progressPercent: 50,
+              isLearned: false,
+            },
+            {
+              wordId: 'word3',
+              wordHr: 'kava',
+              translation: 'coffee',
+              progressPercent: 0,
+              isLearned: false,
+            },
+          ],
+        });
+      });
+
+      it('should read the progress after the answers are saved and the session is completed', async () => {
+        const calls: string[] = [];
+        // Each write is logged when it ends, so a read that does not wait for it comes too early
+        const logged = (name: string, result: unknown) => async () => {
+          await new Promise((resolve) => setImmediate(resolve));
+          calls.push(name);
+          return result;
+        };
+        prisma.dictionaryWordProgress.upsert.mock.mockImplementation(logged('upsert', {}));
+        prisma.$transaction.mock.mockImplementation(logged('transaction', []));
+        prisma.userDictionaryWord.findMany.mock.mockImplementation(async () => {
+          calls.push('read');
+          return [];
+        });
+
+        await finish(['word1', 'word2'], 'matching');
+
+        assert.deepEqual(calls, ['upsert', 'upsert', 'transaction', 'read']);
+      });
+
+      it('should read 20 answered words with one query, by unique id and limited to the owner', async () => {
+        const wordIds = Array.from({ length: 20 }, (_, i) => `word${i}`);
+
+        await finish([...wordIds, 'word0'], 'matching');
+
+        assert.equal(prisma.userDictionaryWord.findMany.mock.callCount(), 1);
+        const { where } = prisma.userDictionaryWord.findMany.mock.calls[0].arguments[0];
+        assert.deepEqual(where, { id: { in: wordIds }, userId: 'user1' });
+      });
+
+      it('should still finish the session, without the field, when the read fails', async () => {
+        const warn = mock.method(Logger.prototype, 'warn', () => {});
+        prisma.userDictionaryWord.findMany.mock.mockImplementation(async () => {
+          throw new TypeError('kruh cannot be read');
+        });
+
+        const result = await finish(['word1'], 'matching');
+
+        assert.equal('wordProgress' in result, false);
+        assert.equal(result.xpEarned, 30);
+        const { data } = prisma.dictionaryPracticeSession.update.mock.calls[0].arguments[0];
+        assert.equal(data.status, 'COMPLETED');
+        assert.equal(warn.mock.callCount(), 1);
+        const logged = JSON.stringify(warn.mock.calls[0].arguments);
+        assert.match(logged, /session1/);
+        assert.match(logged, /TypeError/);
+        assert.doesNotMatch(logged, /kruh|secret/);
+      });
+
+      it('should neither read nor return word progress without an exerciseType', async () => {
+        const result = await finish(['word1']);
+
+        assert.equal('wordProgress' in result, false);
+        assert.equal(prisma.userDictionaryWord.findMany.mock.callCount(), 0);
+      });
     });
 
     describe('Speed Quiz cycle', () => {
