@@ -596,6 +596,7 @@ Each sub-exercise uses the same component UI as standalone practice (see [Sectio
 **Layout**:
 - Step indicator (step 4 / all done)
 - Results summary card
+- Session words in two groups: "Learned", then "In progress"
 - Two action buttons
 
 **UI Elements**:
@@ -606,8 +607,16 @@ Each sub-exercise uses the same component UI as standalone practice (see [Sectio
 | Total score | Aggregated correct answers across all 4 sub-exercises (e.g. "34 / 40") |
 | XP earned | "+340 XP" — total from the whole session |
 | Current streak | "🔥 5 days" |
+| "Learned" group | Heading and a list of the session words that are now learned: Croatian word, translation, green "Learned" badge |
+| "In progress" group | Heading and a list of the other session words: Croatian word, translation, progress bar and overall percent after the session |
+| Unavailable message | Neutral alert in place of both groups when the word progress could not be loaded |
 | Learn Again button | Returns to Setup (`/exercises/vocabulary/learn`) |
 | Back to Dictionary | Navigates to `/dictionary/my` |
+
+**Word groups**:
+- Words keep the order in which they were chosen for the session. A group without words is not shown.
+- The groups scroll with the page; there is no inner scroll area.
+- Down to 320 px wide, long words and translations wrap, and the bar and percent stay visible (unlike My Dictionary, which hides the bar on narrow screens). The page does not scroll horizontally.
 
 ---
 
