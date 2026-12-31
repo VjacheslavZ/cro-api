@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import { apiClient } from '@/api/client';
@@ -35,6 +35,8 @@ describe('SpeedQuizResetDialog', () => {
   });
 
   afterEach(async () => {
+    // Unmount first: a frame that Base UI has already scheduled still calls the stub.
+    cleanup();
     // jsdom does not implement it
     delete (Element.prototype as Partial<Element>).getAnimations;
     await act(async () => {

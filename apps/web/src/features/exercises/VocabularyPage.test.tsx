@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Route, Routes, useLocation } from 'react-router-dom';
 import { SPEED_QUIZ_NOT_ENOUGH_WORDS } from '@cro/shared';
@@ -117,6 +117,8 @@ describe('VocabularyPage Speed Quiz launch', () => {
   });
 
   afterEach(() => {
+    // Unmount first: a frame that Base UI has already scheduled still calls the stub.
+    cleanup();
     // jsdom does not implement it
     delete (Element.prototype as Partial<Element>).getAnimations;
   });
