@@ -232,7 +232,13 @@ export class DictionaryController {
   }
 
   @Post('practice/sessions/:id/finish')
-  @ApiOperation({ summary: 'Finish a dictionary practice session' })
+  @ApiOperation({
+    summary: 'Finish a dictionary practice session',
+    description:
+      'With `exerciseType` the response also has `wordProgress`: the text, overall percent and ' +
+      "learned state of the student's own answered words after this session. The field is absent " +
+      'without `exerciseType` (Speed Quiz) and when the progress could not be read.',
+  })
   async finishPractice(
     @CurrentUser() user: UserPayload,
     @Param('id', ParseUUIDPipe) id: string,

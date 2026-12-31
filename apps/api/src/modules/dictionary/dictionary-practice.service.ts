@@ -5,9 +5,11 @@
  * is not served again until the student resets the cycle.
  * @usedBy DictionaryController
  */
-import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import {
   DICTIONARY_PRACTICE_ITEMS,
+  FinishDictionaryPracticeResponse,
+  PracticeWordProgress,
   SessionStatus,
   SPEED_QUIZ_NOT_ENOUGH_WORDS,
   StartSpeedQuizResponse,
@@ -19,6 +21,7 @@ import { DictionaryReviewService } from './dictionary-review.service';
 import { StartPracticeDto } from './dto/start-practice.dto';
 import { FinishPracticeDto } from './dto/finish-practice.dto';
 import { buildDistractorPool, pickQuizWords, SPEED_QUIZ_MIN_LEARNED_WORDS } from './speed-quiz';
+import { summarizeWordProgress, WORD_PERCENTS_SELECT } from './word-progress';
 
 type ProgressColumn =
   'wordToTranslatePercent' | 'translateToWordPercent' | 'letterPickPercent' | 'matchingPercent';
@@ -45,6 +48,8 @@ function getPassedWordIds({ answers, speedQuizOutcomes }: FinishPracticeDto): st
 
 @Injectable()
 export class DictionaryPracticeService {
+  private readonly logger = new Logger(DictionaryPracticeService.name);
+
   constructor(
     private prisma: PrismaService,
     private gamificationService: GamificationService,
@@ -244,11 +249,17 @@ export class DictionaryPracticeService {
    * @param userId - The authenticated user's ID
    * @param sessionId - The session to finish
    * @param dto - FinishPracticeDto with the answers, exercise type and Speed Quiz outcomes
-   * @returns The session result with the earned XP and the current streak
+   * @returns The session result with the earned XP and the current streak. With an exercise type
+   *   it also has `wordProgress`, the state of the student's own answered words after this
+   *   session, unless that could not be read
    * @throws NotFoundException for an unknown session, ForbiddenException for another user's or an
    *   already completed session
    */
-  async finishSession(userId: string, sessionId: string, dto: FinishPracticeDto) {
+  async finishSession(
+    userId: string,
+    sessionId: string,
+    dto: FinishPracticeDto,
+  ): Promise<FinishDictionaryPracticeResponse> {
     const { answers, exerciseType } = dto;
 
     const session = await this.prisma.dictionaryPracticeSession.findUnique({
@@ -359,6 +370,14 @@ export class DictionaryPracticeService {
       }),
     ]);
 
+    const wordProgress = exerciseType
+      ? await this.readWordProgress(
+          userId,
+          sessionId,
+          answers.map((a) => a.wordId),
+        )
+      : undefined;
+
     return {
       sessionId,
       correctAnswers,
@@ -367,7 +386,47 @@ export class DictionaryPracticeService {
       newXpTotal: gamification.xpTotal,
       currentStreak: gamification.currentStreak,
       longestStreak: gamification.longestStreak,
+      ...(wordProgress ? { wordProgress } : {}),
     };
+  }
+
+  /**
+   * Reads the current state of the answered words in one query. A failure is only logged: the
+   * session is already saved, so it must not turn the finish into an error.
+   */
+  private async readWordProgress(
+    userId: string,
+    sessionId: string,
+    wordIds: string[],
+  ): Promise<PracticeWordProgress[] | undefined> {
+    try {
+      const words = await this.prisma.userDictionaryWord.findMany({
+        // The owner of the word, not of its progress row: the answer upsert can create a row with
+        // the caller's userId for another student's word
+        where: { id: { in: [...new Set(wordIds)] }, userId },
+        select: {
+          id: true,
+          wordHr: true,
+          translation: true,
+          progress: { select: WORD_PERCENTS_SELECT },
+        },
+      });
+
+      return words.map((word) => {
+        const { progressPercent, isLearned } = summarizeWordProgress(word.progress);
+        return {
+          wordId: word.id,
+          wordHr: word.wordHr,
+          translation: word.translation,
+          progressPercent,
+          isLearned,
+        };
+      });
+    } catch (error) {
+      const reason = error instanceof Error ? error.name : 'unknown error';
+      this.logger.warn(`Word progress of finished session ${sessionId} was not read: ${reason}`);
+      return undefined;
+    }
   }
 
   /**
