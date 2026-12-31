@@ -1,20 +1,22 @@
 import { useMutation, useQuery, useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
-import type {
-  DictionaryWord,
-  DictionaryCollection,
-  TranslationSuggestion,
-  PaginatedResponse,
-  DictionaryPracticeSessionResponse,
-  FinishDictionaryPracticeResponse,
-  StartDictionaryPracticeRequest,
-  FinishDictionaryPracticeRequest,
-  AddSetResponse,
-  PredefinedDictionaryWord,
-  DictionaryReviewSessionResponse,
-  FinishDictionaryReviewRequest,
-  FinishDictionaryReviewResponse,
-  StartDictionaryReviewRequest,
-  DictionaryReviewDueCountResponse,
+import {
+  SPEED_QUIZ_NOT_ENOUGH_WORDS,
+  type DictionaryWord,
+  type DictionaryCollection,
+  type TranslationSuggestion,
+  type PaginatedResponse,
+  type DictionaryPracticeSessionResponse,
+  type FinishDictionaryPracticeResponse,
+  type StartDictionaryPracticeRequest,
+  type FinishDictionaryPracticeRequest,
+  type AddSetResponse,
+  type PredefinedDictionaryWord,
+  type DictionaryReviewSessionResponse,
+  type FinishDictionaryReviewRequest,
+  type FinishDictionaryReviewResponse,
+  type StartDictionaryReviewRequest,
+  type DictionaryReviewDueCountResponse,
+  type StartSpeedQuizResponse,
 } from '@cro/shared';
 
 import { apiClient } from './client';
@@ -246,6 +248,50 @@ export function useStartDictionaryPractice() {
       return data;
     },
   });
+}
+
+/**
+ * Starts a Speed Quiz from learned words not passed in the current cycle. Separate from
+ * `useStartDictionaryPractice`, so a failed quiz start does not set that mutation's error.
+ * Invalidates nothing: no cached query contains the cycle state.
+ * @returns Mutation with the session and its wrong-option pool, or `cycleExhausted: true`
+ */
+export function useStartSpeedQuiz() {
+  return useMutation({
+    mutationFn: async () => {
+      const params: StartDictionaryPracticeRequest = { learnedOnly: true };
+      const { data } = await apiClient.post<StartSpeedQuizResponse>(
+        '/dictionary/practice/sessions',
+        params,
+      );
+      return data;
+    },
+  });
+}
+
+/**
+ * Resets the current student's Speed Quiz cycle, so passed words are served again.
+ * Invalidates nothing: no cached query contains the cycle state.
+ * @returns Mutation without a result
+ */
+export function useResetSpeedQuizCycle() {
+  return useMutation({
+    mutationFn: async () => {
+      await apiClient.post('/dictionary/practice/speed-quiz/cycle-reset');
+    },
+  });
+}
+
+/**
+ * Tells "too few learned words" apart from every other failed Speed Quiz start.
+ * @param err - The value a `useStartSpeedQuiz` mutation rejected with
+ * @returns True only when the API answered with SPEED_QUIZ_NOT_ENOUGH_WORDS
+ */
+export function isNotEnoughLearnedWordsError(err: unknown): boolean {
+  if (!err || typeof err !== 'object' || !('response' in err)) return false;
+  const { response } = err as { response?: { data?: { code?: unknown } | string } };
+  const data = response?.data;
+  return typeof data === 'object' && data?.code === SPEED_QUIZ_NOT_ENOUGH_WORDS;
 }
 
 export function useFinishDictionaryPractice() {

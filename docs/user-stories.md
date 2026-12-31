@@ -149,6 +149,9 @@ Oct 17, 2026 · Vjacheslav · онлайн-версия: https://claude.ai/code/
 - На вопрос 5 секунд: хорватское слово и 4 варианта перевода.
 - После ответа или по истечении времени верный вариант подсвечен зелёным, ошибочный выбор — красным.
 - «Стоп» с подтверждением возвращает на `/exercises/vocabulary`.
+- Words answered correctly in a finished quiz do not repeat until the student has passed all learned words. A stopped quiz does not count.
+- When all learned words are passed, a dialog offers to reset and start again. Confirming opens a new quiz at once; learning progress does not change. "Back" or Escape resets nothing.
+- If the start or the reset fails for a reason other than too few learned words, a general error is shown and the student can try again.
 
 ## Эпик 5. Мой словарь
 

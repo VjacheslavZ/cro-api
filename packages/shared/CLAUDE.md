@@ -59,6 +59,13 @@ Every user has a personal dictionary page at `/dictionary/my`, accessible via th
 - `POST /dictionary/practice/sessions/:id/finish` submits results, updates `DictionaryWordProgress`, awards XP via `GamificationModule`
 - Reuses existing `TextInputExercise` component on web
 
+### Speed Quiz
+
+- Tests learned words (all 4 percents at 100) against a 5-second timer. A student needs at least 12 of them, passed or not; a quiz has up to 30 words
+- **Cycle**: a word with a correct answer (first try or retry) in a finished quiz is passed and is not served again until the student resets the cycle. The reset is offered only when every learned word is passed
+- `StartSpeedQuizResponse` is a union discriminated by `cycleExhausted`: `SpeedQuizSessionResponse` (`false`: a practice session plus `distractorPool`) or `SpeedQuizCycleExhaustedResponse` (`true`: no session was created)
+- `SPEED_QUIZ_NOT_ENOUGH_WORDS` is the `code` in the 404 body when there are fewer than 12 learned words. Clients must check the code, not the status
+
 ### Dictionary Revision (FSRS-6)
 
 Long-term retention for words the user has already learned, using the FSRS-6 spaced-repetition algorithm via the `ts-fsrs` package.

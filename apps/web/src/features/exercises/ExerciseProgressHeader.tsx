@@ -9,8 +9,6 @@ interface ExerciseProgressHeaderProps {
   total: number;
   onStop: () => void;
   onShowRules?: () => void;
-  /** Overrides the computed (currentIndex + 1) / total progress percentage */
-  progressValue?: number;
 }
 
 export function ExerciseProgressHeader({
@@ -18,10 +16,9 @@ export function ExerciseProgressHeader({
   total,
   onStop,
   onShowRules,
-  progressValue,
 }: ExerciseProgressHeaderProps) {
   const { t } = useTranslation();
-  const progress = progressValue ?? ((currentIndex + 1) / total) * 100;
+  const progress = ((currentIndex + 1) / total) * 100;
 
   return (
     <div className="mb-8 rounded-xl border bg-card p-4 shadow-sm">

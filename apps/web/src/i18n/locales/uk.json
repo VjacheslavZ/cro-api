@@ -116,7 +116,9 @@
       "timeUp": "Час вийшов!",
       "correct": "Правильно!",
       "wrongAnswer": "Правильна відповідь: {{answer}}",
-      "progress": "{{done}} / {{total}}"
+      "progress": "{{done}} / {{total}}",
+      "cycleExhaustedTitle": "Усі вивчені слова пройдено",
+      "cycleExhausted": "Ви пройшли у Швидкому тесті всі вивчені слова. Скинути й пройти їх знову? Прогрес вивчення слів не зміниться."
     },
     "learnWords": {
       "setupTitle": "Вчити слова",

@@ -117,11 +117,13 @@ DictionaryWordProgress
   userId, wordId (unique FK to UserDictionaryWord, onDelete: Cascade)
   totalAttempts, correctAttempts
   lastPracticedAt
+  speedQuizPassed (Boolean)     <- passed in the current Speed Quiz cycle
   @@unique([userId, wordId])
 
 DictionaryPracticeSession
   userId, status (IN_PROGRESS|COMPLETED|ABANDONED)
   totalQuestions, correctAnswers, xpEarned
+  isSpeedQuiz (Boolean)         <- set by the server at start, never by the client
   createdAt, completedAt
 
 DictionaryPracticeAnswer
@@ -299,8 +301,9 @@ POST   /dictionary/collections              # create personal collection
 PATCH  /dictionary/collections/:id          # update personal collection
 DELETE /dictionary/collections/:id          # delete personal collection
 POST   /dictionary/collections/:id/add-set  # bulk-add predefined words to user's dictionary
-POST   /dictionary/practice/sessions        # start practice session
+POST   /dictionary/practice/sessions        # start practice session; { learnedOnly: true } starts a Speed Quiz
 POST   /dictionary/practice/sessions/:id/finish  # submit results, award XP
+POST   /dictionary/practice/speed-quiz/cycle-reset  # 204; make all passed words available again
 GET    /dictionary/review/due-count         # count of words due for FSRS revision
 POST   /dictionary/review/sessions          # start an FSRS revision session
 POST   /dictionary/review/sessions/:id/finish  # apply ratings, reschedule cards, award XP
@@ -314,6 +317,7 @@ POST   /dictionary/review/sessions/:id/finish  # apply ratings, reschedule cards
 - **Shared translation pool**: `groupBy` query on `UserDictionaryWord` where `wordHr` matches and `translationLanguage` = user's language, ordered by popularity (count desc), top 5 suggestions
 - **Practice sessions** use separate models from `ExerciseSession` (not tied to ExerciseTopic/ExerciseType)
 - **Progress %** = average of the 4 per-exercise-type percents; one correct answer in practice sets that type to 100, an incorrect one changes nothing. A word is learned when all 4 are at 100
+- **Speed Quiz cycle**: `startSpeedQuiz` picks up to 30 random learned words with `speedQuizPassed = false`. It checks the 12-word minimum first (404 with `code: SPEED_QUIZ_NOT_ENOUGH_WORDS`) and then answers `{ cycleExhausted: true }` without a session when no unpassed word is left. `finishSession` marks words with a correct answer in the same transaction that completes the session, only when `session.isSpeedQuiz` is true. Mark and reset check the owner through `word.userId`, not `progress.userId`: the answer upsert can create a progress row with the caller's `userId` for another student's word. `resetWordProgress`, `markWordAsLearned` and `updateWord` must not write `speedQuizPassed`; only the cycle reset clears it. Rules and API contract: [docs/exercises.md](../../docs/exercises.md#speed-quiz)
 - **Collection deletion** sets words' `collectionId` to null — words are preserved, not deleted
 - **FSRS revision** (`DictionaryReviewService`, using `ts-fsrs`): a word is seeded into the review pool the moment it becomes fully learned (all 4 drill percents at 100). Scheduler uses `generatorParameters({ request_retention: 0.9, enable_short_term: false })` — day-granularity only, no minute-level learning steps. `startSession` previews all 4 rating outcomes per due card via `scheduler.repeat()`; `finishSession` applies the chosen rating via `scheduler.next()` and persists the updated card. `Hard`/`Good`/`Easy` count as correct for XP/streak purposes, `Again` counts as incorrect. With `enable_short_term: false`, `FsrsCardState.LEARNING`/`RELEARNING` are never actually reached — every rating keeps the card in `REVIEW` (or `NEW` before its first review); a lapse only increments `lapses` and shortens the next interval (verified against the real scheduler).
 
@@ -364,7 +368,7 @@ npm run -w cro-api seed
 
 ### Database-backed tests
 
-`*.db.spec.ts` files (today `src/modules/progress/progress-summary.db.spec.ts`) run against a real PostgreSQL only when `TEST_DATABASE_URL` is set, and are skipped otherwise (on GitHub Actions a missing variable fails the run). They create rows with a random `progress-test-` suffix and delete them afterwards. Run them locally against the Docker DB only, never a shared or production database or the `infra/db/tunnel.sh` tunnel:
+`*.db.spec.ts` files (`src/modules/progress/progress-summary.db.spec.ts`, `src/modules/dictionary/speed-quiz-cycle.db.spec.ts`) run against a real PostgreSQL only when `TEST_DATABASE_URL` is set, and are skipped otherwise (on GitHub Actions a missing variable fails the run). They create rows with a random `progress-test-` or `speed-quiz-test-` suffix and delete them afterwards. Run them locally against the Docker DB only, never a shared or production database or the `infra/db/tunnel.sh` tunnel:
 
 ```bash
 TEST_DATABASE_URL=postgresql://cro:cro_dev_password@localhost:5666/cro_grammar?schema=public npm test -w cro-api

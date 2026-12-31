@@ -1,11 +1,24 @@
+/**
+ * @module DictionaryPracticeService
+ * @description Starts and finishes dictionary practice sessions: Learn Words, the four practice
+ * modes and Speed Quiz. Speed Quiz runs in cycles: a word answered correctly in a finished quiz
+ * is not served again until the student resets the cycle.
+ * @usedBy DictionaryController
+ */
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { SessionStatus, DICTIONARY_PRACTICE_ITEMS } from '@cro/shared';
+import {
+  DICTIONARY_PRACTICE_ITEMS,
+  SessionStatus,
+  SPEED_QUIZ_NOT_ENOUGH_WORDS,
+  StartSpeedQuizResponse,
+} from '@cro/shared';
 
 import { PrismaService } from '../../prisma/prisma.service';
 import { GamificationService } from '../gamification/gamification.service';
 import { DictionaryReviewService } from './dictionary-review.service';
 import { StartPracticeDto } from './dto/start-practice.dto';
 import { FinishPracticeDto } from './dto/finish-practice.dto';
+import { buildDistractorPool, pickQuizWords, SPEED_QUIZ_MIN_LEARNED_WORDS } from './speed-quiz';
 
 type ProgressColumn =
   'wordToTranslatePercent' | 'translateToWordPercent' | 'letterPickPercent' | 'matchingPercent';
@@ -20,6 +33,16 @@ function getProgressColumn(exerciseType: string): ProgressColumn {
   return map[exerciseType];
 }
 
+/** Words with a correct answer on the first try or the retry, except those reset to 0. */
+function getPassedWordIds({ answers, speedQuizOutcomes }: FinishPracticeDto): string[] {
+  // `??` and not a default value: @IsOptional() also lets null through
+  const failed = new Set(
+    (speedQuizOutcomes ?? []).filter((o) => o.progressTarget === 0).map((o) => o.wordId),
+  );
+  const passed = answers.filter((a) => a.isCorrect && !failed.has(a.wordId)).map((a) => a.wordId);
+  return [...new Set(passed)];
+}
+
 @Injectable()
 export class DictionaryPracticeService {
   constructor(
@@ -28,42 +51,15 @@ export class DictionaryPracticeService {
     private reviewService: DictionaryReviewService,
   ) {}
 
+  /**
+   * Starts a Learn Words session (`dto.wordIds`) or a practice mode session.
+   * @param userId - The authenticated user's ID
+   * @param dto - StartPracticeDto with the collection, count, exercise type, filter or word ids
+   * @returns The session id, its words and their number
+   * @throws NotFoundException when no word is available
+   */
   async startSession(userId: string, dto: StartPracticeDto) {
     const count = dto.count ?? DICTIONARY_PRACTICE_ITEMS;
-
-    // Speed Quiz: only fully-learned words (all 4 columns = 100%), requires ≥ 12, capped at 30
-    if (dto.learnedOnly) {
-      const words = await this.prisma.userDictionaryWord.findMany({
-        where: {
-          userId,
-          progress: {
-            wordToTranslatePercent: 100,
-            translateToWordPercent: 100,
-            letterPickPercent: 100,
-            matchingPercent: 100,
-          },
-        },
-        take: 30,
-      });
-
-      if (words.length < 12) {
-        throw new NotFoundException('Not enough learned words');
-      }
-
-      const session = await this.prisma.dictionaryPracticeSession.create({
-        data: { userId, totalQuestions: words.length },
-      });
-
-      return {
-        sessionId: session.id,
-        items: words.map((w) => ({
-          wordId: w.id,
-          wordHr: w.wordHr,
-          translation: w.translation,
-        })),
-        totalQuestions: words.length,
-      };
-    }
 
     // When wordIds are provided, use them all directly (Learn Words flow).
     // No progress filter — the user explicitly chose these words, so all must appear in every step.
@@ -185,6 +181,73 @@ export class DictionaryPracticeService {
     };
   }
 
+  /**
+   * Starts a Speed Quiz with random learned words not passed in the current cycle.
+   * @param userId - The authenticated user's ID
+   * @returns The session with its words and a pool of wrong options, or only
+   *   `cycleExhausted: true`, without a session, when every learned word is passed
+   * @throws NotFoundException with `code: SPEED_QUIZ_NOT_ENOUGH_WORDS` when the student has too
+   *   few learned words in total, passed or not
+   */
+  async startSpeedQuiz(userId: string): Promise<StartSpeedQuizResponse> {
+    const learnedWords = await this.prisma.userDictionaryWord.findMany({
+      where: {
+        userId,
+        progress: {
+          wordToTranslatePercent: 100,
+          translateToWordPercent: 100,
+          letterPickPercent: 100,
+          matchingPercent: 100,
+        },
+      },
+      select: {
+        id: true,
+        wordHr: true,
+        translation: true,
+        progress: { select: { speedQuizPassed: true } },
+      },
+    });
+
+    if (learnedWords.length < SPEED_QUIZ_MIN_LEARNED_WORDS) {
+      throw new NotFoundException({
+        statusCode: 404,
+        error: 'Not Found',
+        message: 'Not enough learned words',
+        code: SPEED_QUIZ_NOT_ENOUGH_WORDS,
+      });
+    }
+
+    const unpassed = learnedWords.filter((w) => !w.progress?.speedQuizPassed);
+    if (unpassed.length === 0) return { cycleExhausted: true };
+
+    const words = pickQuizWords(unpassed);
+    const session = await this.prisma.dictionaryPracticeSession.create({
+      data: { userId, totalQuestions: words.length, isSpeedQuiz: true },
+    });
+
+    return {
+      cycleExhausted: false,
+      sessionId: session.id,
+      items: words.map((w) => ({
+        wordId: w.id,
+        wordHr: w.wordHr,
+        translation: w.translation,
+      })),
+      totalQuestions: words.length,
+      distractorPool: buildDistractorPool(learnedWords),
+    };
+  }
+
+  /**
+   * Finishes a practice session: saves the answers, updates word progress, awards XP and, for a
+   * Speed Quiz, marks the words answered correctly as passed in the current cycle.
+   * @param userId - The authenticated user's ID
+   * @param sessionId - The session to finish
+   * @param dto - FinishPracticeDto with the answers, exercise type and Speed Quiz outcomes
+   * @returns The session result with the earned XP and the current streak
+   * @throws NotFoundException for an unknown session, ForbiddenException for another user's or an
+   *   already completed session
+   */
   async finishSession(userId: string, sessionId: string, dto: FinishPracticeDto) {
     const { answers, exerciseType } = dto;
 
@@ -270,16 +333,31 @@ export class DictionaryPracticeService {
       correctAnswers,
     );
 
-    // Update session
-    await this.prisma.dictionaryPracticeSession.update({
-      where: { id: sessionId },
-      data: {
-        status: SessionStatus.COMPLETED,
-        correctAnswers,
-        xpEarned: gamification.xpEarned,
-        completedAt: new Date(),
-      },
-    });
+    // Only the server sets isSpeedQuiz, so the request cannot choose to mark words as passed
+    const passedWordIds = session.isSpeedQuiz ? getPassedWordIds(dto) : [];
+
+    // Complete the session and mark its passed words together: an unfinished quiz passes nothing
+    await this.prisma.$transaction([
+      ...(passedWordIds.length > 0
+        ? [
+            this.prisma.dictionaryWordProgress.updateMany({
+              // Checked through the word: the upsert above can create a progress row with the
+              // caller's userId for another student's word
+              where: { wordId: { in: passedWordIds }, word: { userId } },
+              data: { speedQuizPassed: true },
+            }),
+          ]
+        : []),
+      this.prisma.dictionaryPracticeSession.update({
+        where: { id: sessionId },
+        data: {
+          status: SessionStatus.COMPLETED,
+          correctAnswers,
+          xpEarned: gamification.xpEarned,
+          completedAt: new Date(),
+        },
+      }),
+    ]);
 
     return {
       sessionId,
@@ -290,5 +368,17 @@ export class DictionaryPracticeService {
       currentStreak: gamification.currentStreak,
       longestStreak: gamification.longestStreak,
     };
+  }
+
+  /**
+   * Starts a new Speed Quiz cycle: every word of the student becomes unpassed. Percents,
+   * attempts, review cards, XP and streak do not change.
+   * @param userId - The authenticated user's ID
+   */
+  async resetSpeedQuizCycle(userId: string): Promise<void> {
+    await this.prisma.dictionaryWordProgress.updateMany({
+      where: { word: { userId }, speedQuizPassed: true },
+      data: { speedQuizPassed: false },
+    });
   }
 }

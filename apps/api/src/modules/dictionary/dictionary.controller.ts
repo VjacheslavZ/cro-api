@@ -218,8 +218,16 @@ export class DictionaryController {
   // --- Practice ---
 
   @Post('practice/sessions')
-  @ApiOperation({ summary: 'Start a dictionary practice session' })
+  @ApiOperation({
+    summary: 'Start a dictionary practice session',
+    description:
+      'With `learnedOnly: true` starts a Speed Quiz from learned words not passed in the current ' +
+      'cycle. The response then also has `distractorPool`, or is only `{ cycleExhausted: true }`, ' +
+      'without a session, when every learned word is passed. Too few learned words in total give ' +
+      '404 with `code: SPEED_QUIZ_NOT_ENOUGH_WORDS`.',
+  })
   async startPractice(@CurrentUser() user: UserPayload, @Body() dto: StartPracticeDto) {
+    if (dto.learnedOnly) return this.practiceService.startSpeedQuiz(user.id);
     return this.practiceService.startSession(user.id, dto);
   }
 
@@ -231,6 +239,16 @@ export class DictionaryController {
     @Body() dto: FinishPracticeDto,
   ) {
     return this.practiceService.finishSession(user.id, id, dto);
+  }
+
+  @Post('practice/speed-quiz/cycle-reset')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({
+    summary: 'Reset the Speed Quiz cycle',
+    description: "Makes all of the student's passed words available in Speed Quiz again.",
+  })
+  async resetSpeedQuizCycle(@CurrentUser() user: UserPayload) {
+    await this.practiceService.resetSpeedQuizCycle(user.id);
   }
 
   // --- Revision (FSRS) ---
