@@ -139,7 +139,10 @@
       "totalScore": "Підсумок: {{correct}} / {{total}}",
       "backToDictionary": "Назад до словника",
       "learnAgain": "Вчити знову",
-      "learned": "Вивчено"
+      "learned": "Вивчено",
+      "inProgress": "У процесі вивчення",
+      "wordProgressLabel": "Прогрес: {{word}}",
+      "wordProgressUnavailable": "Не вдалося завантажити прогрес слів. Його можна переглянути у словнику."
     },
     "matching": {
       "progress": "{{matched}} / {{total}} зіставлено",

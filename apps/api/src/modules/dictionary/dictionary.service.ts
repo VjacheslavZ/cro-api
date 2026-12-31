@@ -1,3 +1,9 @@
+/**
+ * @module DictionaryService
+ * @description Manages the words of a student's dictionary: listing with progress, editing,
+ * collections, translation suggestions and AI translations.
+ * @usedBy DictionaryController, AdminDictionaryController
+ */
 import {
   ConflictException,
   ForbiddenException,
@@ -15,6 +21,7 @@ import { DictionaryReviewService } from './dictionary-review.service';
 import { AddWordDto } from './dto/add-word.dto';
 import { UpdateWordDto } from './dto/update-word.dto';
 import { GetWordsQueryDto } from './dto/get-words-query.dto';
+import { summarizeWordProgress, WORD_PERCENTS_SELECT } from './word-progress';
 
 @Injectable()
 export class DictionaryService {
@@ -24,6 +31,12 @@ export class DictionaryService {
     private reviewService: DictionaryReviewService,
   ) {}
 
+  /**
+   * Lists the student's words with their progress and collection name.
+   * @param userId - The authenticated user's ID
+   * @param query - GetWordsQueryDto with the search, filters, sort and cursor
+   * @returns A page of words with their percents and learned state, the next cursor and the total
+   */
   async getWords(userId: string, query: GetWordsQueryDto) {
     const limit = query.limit ?? DICTIONARY_WORDS_PER_PAGE;
 
@@ -83,10 +96,7 @@ export class DictionaryService {
             select: {
               totalAttempts: true,
               correctAttempts: true,
-              wordToTranslatePercent: true,
-              translateToWordPercent: true,
-              letterPickPercent: true,
-              matchingPercent: true,
+              ...WORD_PERCENTS_SELECT,
             },
           },
         },
@@ -112,30 +122,16 @@ export class DictionaryService {
       return c.nameEn || c.personalName;
     };
 
-    const mapWord = (word: (typeof words)[number]) => {
-      const p = word.progress;
-      const wTT = p?.wordToTranslatePercent ?? 0;
-      const tTW = p?.translateToWordPercent ?? 0;
-      const lP = p?.letterPickPercent ?? 0;
-      const mP = p?.matchingPercent ?? 0;
-      const progressPercent = Math.round((wTT + tTW + lP + mP) / 4);
-
-      return {
-        id: word.id,
-        wordHr: word.wordHr,
-        translation: word.translation,
-        translationLanguage: word.translationLanguage,
-        collectionId: word.collectionId,
-        collectionName: resolveCollectionName(word.collection),
-        progressPercent,
-        wordToTranslatePercent: wTT,
-        translateToWordPercent: tTW,
-        letterPickPercent: lP,
-        matchingPercent: mP,
-        isLearned: wTT === 100 && tTW === 100 && lP === 100 && mP === 100,
-        createdAt: word.createdAt.toISOString(),
-      };
-    };
+    const mapWord = (word: (typeof words)[number]) => ({
+      id: word.id,
+      wordHr: word.wordHr,
+      translation: word.translation,
+      translationLanguage: word.translationLanguage,
+      collectionId: word.collectionId,
+      collectionName: resolveCollectionName(word.collection),
+      ...summarizeWordProgress(word.progress),
+      createdAt: word.createdAt.toISOString(),
+    });
 
     if (useJsSort) {
       const mapped = words.map(mapWord);

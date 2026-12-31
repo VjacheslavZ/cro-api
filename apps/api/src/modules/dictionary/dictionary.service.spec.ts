@@ -254,6 +254,48 @@ describe('DictionaryService', () => {
       assert.equal(result.items[0].progressPercent, 100);
     });
 
+    it('should not mark a word as learned when its percent only rounds to 100', async () => {
+      prisma.userDictionaryWord.findMany.mock.mockImplementation(async () => [
+        {
+          id: 'w1',
+          wordHr: 'kruh',
+          translation: 'bread',
+          translationLanguage: 'EN',
+          collectionId: null,
+          collection: null,
+          progress: {
+            totalAttempts: 4,
+            correctAttempts: 4,
+            wordToTranslatePercent: 100,
+            translateToWordPercent: 100,
+            letterPickPercent: 100,
+            matchingPercent: 99,
+          },
+          createdAt: new Date('2024-01-01T00:00:00.000Z'),
+        },
+      ]);
+      prisma.userDictionaryWord.count.mock.mockImplementation(async () => 1);
+      prisma.user.findUnique.mock.mockImplementation(async () => ({ nativeLanguage: 'EN' }));
+
+      const result = await service.getWords('user1', { limit: 20 } as never);
+
+      assert.deepEqual(result.items[0], {
+        id: 'w1',
+        wordHr: 'kruh',
+        translation: 'bread',
+        translationLanguage: 'EN',
+        collectionId: null,
+        collectionName: null,
+        progressPercent: 100,
+        wordToTranslatePercent: 100,
+        translateToWordPercent: 100,
+        letterPickPercent: 100,
+        matchingPercent: 99,
+        isLearned: false,
+        createdAt: '2024-01-01T00:00:00.000Z',
+      });
+    });
+
     it('should sort by progress in JS and paginate with cursor', async () => {
       const makeWord = (id: string, percent: number) => ({
         id,

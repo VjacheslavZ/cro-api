@@ -142,6 +142,8 @@ Oct 17, 2026 · Vjacheslav · онлайн-версия: https://claude.ai/code/
 
 - «Итого: X / Y», сумма XP (если больше 0) и текущая серия.
 - «Учить снова» ведёт на настройку (с той же коллекцией), «Назад к словарю» — в словарь.
+- The words of the session are listed in two groups: "Learned" (with a badge) and "In progress" (with a progress bar and the overall percent after the session). A group without words is not shown.
+- If the word progress could not be loaded, a short message is shown instead of the groups. The score and the buttons still work.
 
 **US-4.6** Как студент, я хочу проверить выученные слова на скорость, чтобы узнавать их автоматически.
 

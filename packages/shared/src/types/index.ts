@@ -302,6 +302,21 @@ export interface SpeedQuizCycleExhaustedResponse {
 /** Result of starting a Speed Quiz, discriminated by `cycleExhausted`. */
 export type StartSpeedQuizResponse = SpeedQuizSessionResponse | SpeedQuizCycleExhaustedResponse;
 
+/**
+ * State of one answered word after a finished practice session.
+ * Used by: API practice finish, web Learn Words results.
+ */
+export interface PracticeWordProgress extends DictionaryPracticeItem {
+  /** Rounded average of the four exercise percents, as in My Dictionary. */
+  progressPercent: number;
+  /** All four exercise percents are 100; a `progressPercent` of 100 alone does not mean that. */
+  isLearned: boolean;
+}
+
+/**
+ * Result of a finished practice session.
+ * Used by: API practice finish, web Learn Words, practice modes and Speed Quiz.
+ */
 export interface FinishDictionaryPracticeResponse {
   sessionId: string;
   correctAnswers: number;
@@ -310,6 +325,8 @@ export interface FinishDictionaryPracticeResponse {
   newXpTotal: number;
   currentStreak: number;
   longestStreak: number;
+  /** The student's own answered words. Absent for Speed Quiz or when it could not be read. */
+  wordProgress?: PracticeWordProgress[];
 }
 
 export interface SpeedQuizOutcome {

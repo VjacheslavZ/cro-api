@@ -139,7 +139,8 @@ export function LearnWordsSessionPage() {
         // AuthGuard to unmount this component and lose all exercise state.
         dispatch(fetchMe());
         navigate('/exercises/vocabulary/learn/results', {
-          state: { allResults: updated, collectionId: state?.collectionId },
+          // Only the ids of the words: their percents are from before the session
+          state: { allResults: updated, wordIds, collectionId: state?.collectionId },
           replace: true,
         });
       } else {

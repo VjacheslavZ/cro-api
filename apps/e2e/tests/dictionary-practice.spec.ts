@@ -46,4 +46,22 @@ test('student adds a word and completes a Learn Words practice session', async (
   await expect(page).toHaveURL(/\/exercises\/vocabulary\/learn\/session/, { timeout: 15_000 });
 
   await completeLearnWordsSession(page, 'jabuka', 'apple');
+
+  // Needs an error-free run. The helper also accepts a letter-pick mistake (its "Next" fallback);
+  // the word would then rightly be under "In progress" with 75%, and this check would fail.
+  const learnedWord = page
+    .getByRole('region', { name: 'Learned' })
+    .getByText('jabuka', { exact: true });
+  await expect(learnedWord).toBeVisible();
+
+  await page.reload();
+  await expect(learnedWord).toBeVisible({ timeout: 15_000 });
+
+  await page.getByRole('button', { name: 'Back to Dictionary' }).click();
+  await expect(page).toHaveURL(`${WEB_URL}/dictionary/my`, { timeout: 15_000 });
+  await expect(page.getByText('jabuka')).toBeVisible({ timeout: 10_000 });
+
+  await page.goBack();
+  await expect(page).toHaveURL(`${WEB_URL}/exercises/vocabulary/learn/results`);
+  await expect(learnedWord).toBeVisible({ timeout: 15_000 });
 });

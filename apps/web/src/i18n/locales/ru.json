@@ -139,7 +139,10 @@
       "totalScore": "Итого: {{correct}} / {{total}}",
       "backToDictionary": "Назад к словарю",
       "learnAgain": "Учить снова",
-      "learned": "Изучено"
+      "learned": "Изучено",
+      "inProgress": "В процессе изучения",
+      "wordProgressLabel": "Прогресс: {{word}}",
+      "wordProgressUnavailable": "Не удалось загрузить прогресс слов. Его можно посмотреть в словаре."
     },
     "matching": {
       "progress": "{{matched}} / {{total}} совпадений",
