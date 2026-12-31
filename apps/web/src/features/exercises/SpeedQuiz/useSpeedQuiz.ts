@@ -7,30 +7,26 @@ import { fetchMe } from '@/api/auth.ts';
 import { useFinishDictionaryPractice } from '@/api/dictionary.ts';
 import { useSpeech } from '@/shared/hooks/useSpeech.ts';
 
+import { shuffle } from '../LetterPickExercise/helpers';
+import { buildOptions } from './buildOptions';
+
 export type Phase = 'answering' | 'result';
 
 export const QUESTION_SECONDS = 5;
 const CORRECT_ADVANCE_MS = 1000;
 const WRONG_ADVANCE_MS = 2000;
 
-function shuffle<T>(arr: T[]): T[] {
-  const a = [...arr];
-  for (let i = a.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [a[i], a[j]] = [a[j], a[i]];
-  }
-  return a;
-}
-
-function buildOptions(current: DictionaryPracticeItem, all: DictionaryPracticeItem[]): string[] {
-  const others = all.filter((w) => w.wordId !== current.wordId);
-  const distractors = shuffle(others)
-    .slice(0, 2)
-    .map((w) => w.translation);
-  return shuffle([current.translation, ...distractors]);
-}
-
-export function useSpeedQuiz(allItems: DictionaryPracticeItem[], sessionId: string) {
+/**
+ * Runs one Speed Quiz: question queue, countdown, one retry per word and the final submit.
+ * @param allItems - Words of the quiz
+ * @param sessionId - The practice session to finish
+ * @param distractorPool - Translations to take wrong options from
+ */
+export function useSpeedQuiz(
+  allItems: DictionaryPracticeItem[],
+  sessionId: string,
+  distractorPool: string[],
+) {
   const navigate = useNavigate();
   const dispatch = useAppDispatch();
   const finishSession = useFinishDictionaryPractice();
@@ -42,17 +38,19 @@ export function useSpeedQuiz(allItems: DictionaryPracticeItem[], sessionId: stri
   const [phase, setPhase] = useState<Phase>('answering');
   const [timeLeft, setTimeLeft] = useState(QUESTION_SECONDS);
   const [selectedAnswer, setSelectedAnswer] = useState<string | null>(null);
-  const [doneCount, setDoneCount] = useState(0);
+  /** Words that will not be asked again: answered correctly or failed twice. */
+  const [finishedCount, setFinishedCount] = useState(0);
   const [stopOpen, setStopOpen] = useState(false);
 
   const errorMapRef = useRef<Map<string, number>>(new Map());
   const outcomesRef = useRef<SpeedQuizOutcome[]>([]);
   const answersRef = useRef<{ wordId: string; givenAnswer: string; isCorrect: boolean }[]>([]);
-  const advanceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** Set by the only submit and never released, not even on failure: the server may have saved it. */
+  const submittedRef = useRef(false);
 
   const currentItem = queue[currentIndex] ?? null;
   const [options, setOptions] = useState<string[]>(() =>
-    currentItem ? buildOptions(currentItem, allItems) : [],
+    currentItem ? buildOptions(currentItem.translation, distractorPool) : [],
   );
 
   // Speak the first question once on mount; later questions are spoken in advanceToNext.
@@ -61,12 +59,6 @@ export function useSpeedQuiz(allItems: DictionaryPracticeItem[], sessionId: stri
   });
   useEffect(() => {
     speakFirstQuestion();
-  }, []);
-
-  useEffect(() => {
-    return () => {
-      if (advanceTimerRef.current) clearTimeout(advanceTimerRef.current);
-    };
   }, []);
 
   const handleSubmit = useCallback(async () => {
@@ -92,7 +84,10 @@ export function useSpeedQuiz(allItems: DictionaryPracticeItem[], sessionId: stri
     }
   }, [sessionId, finishSession, dispatch, navigate]);
 
-  const advanceToNext = useCallback(() => {
+  // An effect event so the delay below always sees the current retry queue. A timer started in
+  // handleAnswer would miss the word that answer has just queued, and a word failed on the last
+  // question would never get its retry.
+  const advanceToNext = useEffectEvent(() => {
     const nextIndex = currentIndex + 1;
     let nextItem: DictionaryPracticeItem;
     if (nextIndex < queue.length) {
@@ -104,15 +99,28 @@ export function useSpeedQuiz(allItems: DictionaryPracticeItem[], sessionId: stri
       setRetryQueue([]);
       setCurrentIndex(0);
     } else {
+      // Closing the stop dialog after the submit restarts the delay and leads here again
+      if (submittedRef.current) return;
+      submittedRef.current = true;
       void handleSubmit();
       return;
     }
-    setOptions(buildOptions(nextItem, allItems));
+    setOptions(buildOptions(nextItem.translation, distractorPool));
     setPhase('answering');
     setSelectedAnswer(null);
     setTimeLeft(QUESTION_SECONDS);
     speak(nextItem.wordHr);
-  }, [currentIndex, queue, retryQueue, allItems, speak, handleSubmit]);
+  });
+
+  // Show the result for a moment, then move on. Paused while the stop dialog is open, so the quiz
+  // is not submitted behind it. Unmounting clears the pending timer.
+  const answeredCorrectly = selectedAnswer === currentItem?.translation;
+  useEffect(() => {
+    if (phase !== 'result' || stopOpen) return;
+    const delay = answeredCorrectly ? CORRECT_ADVANCE_MS : WRONG_ADVANCE_MS;
+    const timer = setTimeout(() => advanceToNext(), delay);
+    return () => clearTimeout(timer);
+  }, [phase, stopOpen, answeredCorrectly]);
 
   const handleAnswer = useCallback(
     (answer: string | null) => {
@@ -122,27 +130,26 @@ export function useSpeedQuiz(allItems: DictionaryPracticeItem[], sessionId: stri
       const picked = answer ?? '';
       setSelectedAnswer(picked);
       setPhase('result');
-      setDoneCount((n) => n + 1);
 
       answersRef.current.push({ wordId: currentItem.wordId, givenAnswer: picked, isCorrect });
 
-      if (!isCorrect) {
+      if (isCorrect) {
+        setFinishedCount((n) => n + 1);
+      } else {
         const errors = (errorMapRef.current.get(currentItem.wordId) ?? 0) + 1;
         errorMapRef.current.set(currentItem.wordId, errors);
         if (errors === 1) {
           setRetryQueue((q) => [...q, currentItem]);
         } else {
+          setFinishedCount((n) => n + 1);
           const alreadyRecorded = outcomesRef.current.some((o) => o.wordId === currentItem.wordId);
           if (!alreadyRecorded) {
             outcomesRef.current.push({ wordId: currentItem.wordId, progressTarget: 0 });
           }
         }
       }
-
-      const delay = isCorrect ? CORRECT_ADVANCE_MS : WRONG_ADVANCE_MS;
-      advanceTimerRef.current = setTimeout(() => advanceToNext(), delay);
     },
-    [phase, currentItem, advanceToNext],
+    [phase, currentItem],
   );
 
   // Time is up — counts as a wrong answer. An effect event so the countdown below always
@@ -165,7 +172,6 @@ export function useSpeedQuiz(allItems: DictionaryPracticeItem[], sessionId: stri
   }, [phase, stopOpen, timeLeft]);
 
   const totalWords = allItems.length;
-  const progressPercent = (doneCount / (totalWords + retryQueue.length)) * 100;
   /** Tailwind text-colour class for the countdown, from calm blue to alarming red. */
   const timerClassName =
     timeLeft <= 1
@@ -183,9 +189,8 @@ export function useSpeedQuiz(allItems: DictionaryPracticeItem[], sessionId: stri
     timeLeft,
     timerClassName,
     selectedAnswer,
-    doneCount,
+    finishedCount,
     totalWords,
-    progressPercent,
     stopOpen,
     setStopOpen,
     handleAnswer,

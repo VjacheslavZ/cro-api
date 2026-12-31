@@ -441,6 +441,9 @@ describe('DictionaryService', () => {
       const updateArgs = prisma.userDictionaryWord.update.mock.calls[0].arguments[0];
       assert.equal(updateArgs.data.wordHr, 'novo');
       assert.equal(updateArgs.data.translation, 'new');
+      // An edited word keeps its place in the Speed Quiz cycle.
+      assert.equal(JSON.stringify(updateArgs.data).includes('speedQuizPassed'), false);
+      assert.equal(prisma.dictionaryWordProgress.upsert.mock.callCount(), 0);
     });
 
     it('should throw NotFoundException when the word does not exist', async () => {
@@ -503,6 +506,9 @@ describe('DictionaryService', () => {
       const upsertArgs = prisma.dictionaryWordProgress.upsert.mock.calls[0].arguments[0];
       assert.equal(upsertArgs.update.wordToTranslatePercent, 0);
       assert.equal(upsertArgs.update.totalAttempts, 0);
+      // Only the cycle reset clears it; a new row gets the column default (unpassed).
+      assert.equal('speedQuizPassed' in upsertArgs.create, false);
+      assert.equal('speedQuizPassed' in upsertArgs.update, false);
     });
 
     it('should throw NotFoundException when the word does not exist', async () => {
@@ -538,6 +544,9 @@ describe('DictionaryService', () => {
 
       const upsertArgs = prisma.dictionaryWordProgress.upsert.mock.calls[0].arguments[0];
       assert.equal(upsertArgs.update.matchingPercent, 100);
+      // Only the cycle reset clears it; a new row gets the column default (unpassed).
+      assert.equal('speedQuizPassed' in upsertArgs.create, false);
+      assert.equal('speedQuizPassed' in upsertArgs.update, false);
       assert.equal(reviewService.seedIfLearned.mock.callCount(), 1);
       assert.deepEqual(reviewService.seedIfLearned.mock.calls[0].arguments, ['user1', 'w1']);
     });

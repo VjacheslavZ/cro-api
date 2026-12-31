@@ -281,6 +281,27 @@ export interface DictionaryPracticeSessionResponse {
   totalQuestions: number;
 }
 
+/**
+ * A started Speed Quiz: the session plus translations to build wrong options from.
+ * Used by: API Speed Quiz start, web Speed Quiz.
+ */
+export interface SpeedQuizSessionResponse extends DictionaryPracticeSessionResponse {
+  cycleExhausted: false;
+  /** Different translations of the student's learned words, passed ones included. */
+  distractorPool: string[];
+}
+
+/**
+ * Every learned word is passed in the current cycle, so no session was created.
+ * Used by: API Speed Quiz start, web Speed Quiz reset dialog.
+ */
+export interface SpeedQuizCycleExhaustedResponse {
+  cycleExhausted: true;
+}
+
+/** Result of starting a Speed Quiz, discriminated by `cycleExhausted`. */
+export type StartSpeedQuizResponse = SpeedQuizSessionResponse | SpeedQuizCycleExhaustedResponse;
+
 export interface FinishDictionaryPracticeResponse {
   sessionId: string;
   correctAnswers: number;

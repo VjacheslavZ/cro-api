@@ -1,7 +1,7 @@
 /**
  * @module LetterPickExercise/helpers
  * @description Utilities for the letter-pick exercise: letter pool generation and shuffling.
- * @usedBy LetterPickExercise
+ * @usedBy LetterPickExercise, SpeedQuiz (shuffle)
  */
 
 /** Represents a single letter tile in the pick pool. */
