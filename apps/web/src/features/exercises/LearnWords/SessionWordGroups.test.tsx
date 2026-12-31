@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import type { PracticeWordProgress } from '@cro/shared';
 
 import i18n from '../../../i18n';
@@ -112,7 +112,10 @@ describe('SessionWordGroups', () => {
   });
 
   describe('accessibility and languages', () => {
-    afterEach(() => i18n.changeLanguage('en'));
+    afterEach(async () => {
+      cleanup();
+      await i18n.changeLanguage('en');
+    });
 
     it.each([
       ['en', 'Learned', 'In progress', 'Progress: voda'],
@@ -123,7 +126,10 @@ describe('SessionWordGroups', () => {
       render(<SessionWordGroups words={[word('voda', 75), word('kruh', 100)]} />);
 
       expect(headings()).toEqual([learned, inProgress]);
-      expect(screen.getAllByRole('list')).toHaveLength(2);
+      const lists = screen.getAllByRole('list');
+      expect(lists).toHaveLength(2);
+      // Safari needs the explicit role; jsdom would find the lists without it
+      lists.forEach((list) => expect(list).toHaveAttribute('role', 'list'));
       expect(within(groupItems(learned)[0]).getByText(learned)).toBeInTheDocument();
 
       const [item] = groupItems(inProgress);

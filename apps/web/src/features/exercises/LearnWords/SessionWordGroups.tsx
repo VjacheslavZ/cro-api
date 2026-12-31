@@ -42,7 +42,8 @@ function WordGroup({ title, words }: { title: string; words: PracticeWordProgres
       <h2 id={titleId} className="mb-3 text-lg font-semibold">
         {title}
       </h2>
-      <ul className="flex flex-col gap-2">
+      {/* Safari drops the list semantics of a `list-style: none` list without an explicit role */}
+      <ul role="list" className="flex flex-col gap-2">
         {words.map((word) => (
           <WordItem key={word.wordId} word={word} />
         ))}

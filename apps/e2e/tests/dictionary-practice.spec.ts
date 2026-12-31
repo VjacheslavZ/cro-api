@@ -47,7 +47,8 @@ test('student adds a word and completes a Learn Words practice session', async (
 
   await completeLearnWordsSession(page, 'jabuka', 'apple');
 
-  // Every exercise was passed, so the results page lists the word as learned
+  // Needs an error-free run. The helper also accepts a letter-pick mistake (its "Next" fallback);
+  // the word would then rightly be under "In progress" with 75%, and this check would fail.
   const learnedWord = page
     .getByRole('region', { name: 'Learned' })
     .getByText('jabuka', { exact: true });
