@@ -1,8 +1,10 @@
 /**
  * @module DictionaryCollectionsPage
  * @description Admin page for managing predefined dictionary collections.
- * Two-tab layout: "Collections" (table with edit/delete) and "Create/Edit Collection" (form).
+ * Two-tab layout: "Collections" (searchable table with edit/delete) and "Create/Edit Collection"
+ * (form).
  * Clicking Edit in the table switches to the form tab pre-populated with the selected collection.
+ * The search text lives here, not in the table, because the table unmounts when the tab changes.
  * Collections created here are public (isPublic: true) and visible to all students.
  * @usedBy AdminRouter (/dictionary-collections)
  */
@@ -25,10 +27,11 @@ export interface CollectionData {
 
 /**
  * Renders the tabbed collections management page.
- * Switching back to the "Collections" tab resets the edit state.
+ * Switching back to the "Collections" tab resets the edit state and keeps the search text.
  */
 export function DictionaryCollectionsPage() {
   const [tab, setTab] = useState(0);
+  const [search, setSearch] = useState('');
   const [editingCollection, setEditingCollection] = useState<CollectionData | null>(null);
 
   const handleEdit = (collection: CollectionData) => {
@@ -59,7 +62,9 @@ export function DictionaryCollectionsPage() {
           <Tab label={editingCollection ? 'Edit Collection' : 'Create Collection'} />
         </Tabs>
       </Box>
-      {tab === 0 && <CollectionsTable onEdit={handleEdit} />}
+      {tab === 0 && (
+        <CollectionsTable search={search} onSearchChange={setSearch} onEdit={handleEdit} />
+      )}
       {tab === 1 && <CreateCollectionForm collection={editingCollection} onDone={handleFormDone} />}
     </Box>
   );
