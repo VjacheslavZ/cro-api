@@ -15,11 +15,12 @@ For exercise type definitions, payment architecture, and domain models, see `pac
 | shadcn primitives (generated, editable source) | `src/components/ui/*` — add more with `npx shadcn@latest add <name>` from `apps/web/` |
 | `cn()` class merger | `src/lib/utils.ts` (re-exports the `cn` package) |
 | Design tokens (CSS variables + `@theme`) | `src/styles/globals.css` — imported once in `src/main.tsx` |
-| Shared building blocks | `src/components/Spinner.tsx`, `PageContainer.tsx` (`size="sm|md|lg"` = old MUI `Container` widths), `ErrorAlert.tsx`, `EmptyState.tsx` |
+| Shared building blocks | `src/components/Spinner.tsx`, `PageContainer.tsx` (`size="sm|md|lg"` = old MUI `Container` widths), `ErrorAlert.tsx`, `EmptyState.tsx`, `SortOrderGroups.tsx` (cards of a grid with a full-width divider between neighbouring groups of different `sortOrder`; put it directly inside the grid and pass items already sorted by the API) |
 | Exercise-specific blocks | `src/features/exercises/ui/`: `ExerciseCard`, `ExerciseFeedback`, `ExerciseActionButton` — use these in every exercise component instead of re-styling cards/buttons |
 | Icons | `lucide-react`; brand marks lucide lacks (Google, X, YouTube, stores) in `src/assets/icons/` |
 | Toasts | `toast()` from `sonner`; `<Toaster />` is mounted in `AppRouter` |
-| Header / navigation | `src/components/Header.tsx`; links in `header/navLinks.ts` (shared by the desktop dropdowns and `MobileNav`). Custom breakpoint `nav` = 850px (`@theme` in `globals.css`): from `nav:` up the inline nav, below it a burger + left `Sheet` (`header/MobileNav.tsx`); below `sm` the XP / streak pills move into the sheet too |
+| Header / navigation | `src/components/Header.tsx`; links in `header/navLinks.ts` (shared by the desktop dropdowns and `MobileNav`). Custom breakpoint `nav` = 850px (`@theme` in `globals.css`): from `nav:` up the inline nav, below it a burger + left `Sheet` (`header/MobileNav.tsx`); below `sm` the XP / streak pills move into the sheet too. While the student has words to review, `header/DueWordsMarker.tsx` (orange dot + `sr-only` text) is shown on the "Exercises" button, on the burger and on every link with `showsDueWords: true` in `navLinks.ts`; the marked controls must take their name from their content, because an `aria-label` would hide that text |
+| Review due count | `useDictionaryReviewDueCount()` in `src/api/dictionary.ts` is the only source (header, `VocabularyPage`, `HomePage`). Its key is `['dictionary-review-due-count', userId]`, so the next student in the same tab never sees the previous count. **Every mutation that changes the due count must call `refreshReviewDueCount(queryClient)` in `onSuccess`**; `invalidateQueries` alone would keep the answer of a first load that started before the action. `useRefreshStaleReviewDueCount(pathname)` refreshes a count older than 5 minutes on navigation, because the header never remounts |
 | Dictionary word list (`MyDictionaryPage`) | Columns collapse by width: below `md` the Collection column moves under the translation and the progress bar hides (percentage stays); below the custom `actions` breakpoint (650px) the five row actions move into a popover behind a "more" button (`features/dictionary/WordActions.tsx`). Header column widths in `DictionaryWordList` must match the `WordRow` cells at every breakpoint |
 | `@/` alias | → `src/` (vite, tsconfig, jest). Imports from `@/…` are the `internal` ESLint group and go **before** relative imports |
 
@@ -59,9 +60,10 @@ Historical MUI → shadcn mapping table (useful when porting admin patterns): `d
   ```
 - **Progress %** = average of the 4 per-exercise-type percents; one correct answer in practice sets that type to 100, an incorrect one changes nothing
 
-### Collections Page (`/dictionary/collections`)
+### Collections Page (`/dictionary/my-collections`)
 
-- Two sections: "Predefined Collections" (admin-created) and "My Collections" (user-created)
+- Two sections: "From Word Sets" (admin-created sets the user has added words from; hidden when there are none) and "My Collections" (user-created)
+- "From Word Sets" is divided into sort order groups with `SortOrderGroups`, built only from the sets shown there. "My Collections" has no dividers
 - Clicking a collection navigates to `/dictionary/my?collectionId=xxx` (filtered view)
 
 ### Dictionary Practice

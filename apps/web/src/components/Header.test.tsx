@@ -4,6 +4,9 @@ import userEvent from '@testing-library/user-event';
 import { renderWithProviders } from '../test-utils/renderWithProviders';
 import { Header } from './Header';
 
+jest.mock('../api/client', () => ({
+  apiClient: { get: jest.fn(() => Promise.resolve({ data: { dueCount: 0 } })) },
+}));
 jest.mock('../lib/auth-client', () => ({
   authClient: { signOut: jest.fn() },
 }));

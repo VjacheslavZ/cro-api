@@ -1,0 +1,139 @@
+{
+  "version": 1,
+  "slug": "topic-search-sort-groups",
+  "title": "в админ панеле на странице Exercise Topics нужно добавить фильт для поиска по названию топика фильтер может принимать название топика на любом из языков а также в web версии нужно сделать визуальное ращделение между топиками по sort order например если несколько топиков миеют order 1 то писле них должено быть визуальное отделение от топиков sort order = 2. Также нв сранице Exercise Topics первая колонка это Name (RU) далее Name (HR), Name (UA), Name (EN). Тоже самое для Dictionary Collections и Sort Otrder. Всю документацию делаем на английском",
+  "branch": "factory/topic-search-sort-groups",
+  "createdAt": "2027-01-01T17:12:31.431Z",
+  "updatedAt": "2027-01-01T18:08:15.014Z",
+  "stage": "ship",
+  "stages": {
+    "spec": {
+      "status": "done",
+      "attempts": 1,
+      "feedback": [],
+      "startedAt": "2027-01-01T17:12:31.459Z",
+      "completedAt": "2027-01-01T17:16:44.609Z",
+      "approvedAt": "2027-01-01T17:17:03.144Z",
+      "approvedBy": "user"
+    },
+    "plan": {
+      "status": "done",
+      "attempts": 1,
+      "feedback": [],
+      "startedAt": "2027-01-01T17:21:39.816Z",
+      "completedAt": "2027-01-01T17:24:26.854Z",
+      "approvedAt": "2027-01-01T17:25:17.072Z",
+      "approvedBy": "user"
+    },
+    "build": {
+      "status": "done",
+      "attempts": 1,
+      "feedback": [],
+      "startedAt": "2027-01-01T17:25:59.750Z",
+      "completedAt": "2027-01-01T17:42:04.989Z"
+    },
+    "verify": {
+      "status": "done",
+      "attempts": 1,
+      "feedback": [],
+      "startedAt": "2027-01-01T17:42:11.537Z",
+      "completedAt": "2027-01-01T17:42:51.269Z"
+    },
+    "review": {
+      "status": "done",
+      "attempts": 1,
+      "feedback": [],
+      "startedAt": "2027-01-01T17:43:01.896Z",
+      "completedAt": "2027-01-01T17:45:29.599Z"
+    },
+    "ship": {
+      "status": "in_progress",
+      "attempts": 1,
+      "feedback": [],
+      "startedAt": "2027-01-01T18:08:15.014Z"
+    }
+  },
+  "pr": null,
+  "history": [
+    {
+      "at": "2027-01-01T17:12:31.431Z",
+      "event": "created",
+      "stage": "spec",
+      "note": "в админ панеле на странице Exercise Topics нужно добавить фильт для поиска по названию топика фильтер может принимать название топика на любом из языков а также в web версии нужно сделать визуальное ращделение между топиками по sort order например если несколько топиков миеют order 1 то писле них должено быть визуальное отделение от топиков sort order = 2. Также нв сранице Exercise Topics первая колонка это Name (RU) далее Name (HR), Name (UA), Name (EN). Тоже самое для Dictionary Collections и Sort Otrder. Всю документацию делаем на английском"
+    },
+    {
+      "at": "2027-01-01T17:12:31.459Z",
+      "event": "started",
+      "stage": "spec"
+    },
+    {
+      "at": "2027-01-01T17:16:44.609Z",
+      "event": "awaiting_approval",
+      "stage": "spec"
+    },
+    {
+      "at": "2027-01-01T17:17:03.144Z",
+      "event": "approved",
+      "stage": "spec",
+      "note": "user"
+    },
+    {
+      "at": "2027-01-01T17:21:39.816Z",
+      "event": "started",
+      "stage": "plan"
+    },
+    {
+      "at": "2027-01-01T17:24:26.855Z",
+      "event": "awaiting_approval",
+      "stage": "plan"
+    },
+    {
+      "at": "2027-01-01T17:25:17.072Z",
+      "event": "approved",
+      "stage": "plan",
+      "note": "user"
+    },
+    {
+      "at": "2027-01-01T17:25:59.750Z",
+      "event": "started",
+      "stage": "build"
+    },
+    {
+      "at": "2027-01-01T17:28:26.638Z",
+      "event": "base",
+      "stage": "build",
+      "note": "origin/staging"
+    },
+    {
+      "at": "2027-01-01T17:42:04.989Z",
+      "event": "completed",
+      "stage": "build"
+    },
+    {
+      "at": "2027-01-01T17:42:11.538Z",
+      "event": "started",
+      "stage": "verify"
+    },
+    {
+      "at": "2027-01-01T17:42:51.269Z",
+      "event": "completed",
+      "stage": "verify"
+    },
+    {
+      "at": "2027-01-01T17:43:01.897Z",
+      "event": "started",
+      "stage": "review"
+    },
+    {
+      "at": "2027-01-01T17:45:29.600Z",
+      "event": "completed",
+      "stage": "review"
+    },
+    {
+      "at": "2027-01-01T18:08:15.014Z",
+      "event": "started",
+      "stage": "ship"
+    }
+  ],
+  "baseRef": "origin/staging"
+}

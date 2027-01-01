@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { InfoIcon } from 'lucide-react';
 
 import { PageContainer } from '@/components/PageContainer';
+import { SortOrderGroups } from '@/components/SortOrderGroups';
 import { Alert, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 
@@ -17,6 +18,9 @@ import { QueryState } from '../../shared/components/QueryState';
  * count. Clicking navigates to CollectionPreviewPage
  * (/dictionary/collections/:collectionId) where the user can preview words
  * and add them to their personal dictionary.
+ *
+ * The API returns the sets in ascending sort order; a divider separates groups
+ * of sets with different sort orders.
  */
 export function WordSetsPage() {
   const { t } = useTranslation();
@@ -42,22 +46,24 @@ export function WordSetsPage() {
         </Alert>
       ) : (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3">
-          {predefined.map((c) => (
-            <button
-              key={c.id}
-              type="button"
-              onClick={() => navigate(`/dictionary/collections/${c.id}`)}
-              className="rounded-xl border bg-card p-4 text-left transition-colors outline-none hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50"
-            >
-              <p className="mb-1 text-lg font-medium">{c.name}</p>
-              {c.description && (
-                <p className="mb-3 text-sm text-muted-foreground">{c.description}</p>
-              )}
-              <Badge variant="outline">
-                {t('dictionary.collections.wordsInSet', { count: c.predefinedWordCount ?? 0 })}
-              </Badge>
-            </button>
-          ))}
+          <SortOrderGroups
+            items={predefined}
+            renderItem={(c) => (
+              <button
+                type="button"
+                onClick={() => navigate(`/dictionary/collections/${c.id}`)}
+                className="rounded-xl border bg-card p-4 text-left transition-colors outline-none hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50"
+              >
+                <p className="mb-1 text-lg font-medium">{c.name}</p>
+                {c.description && (
+                  <p className="mb-3 text-sm text-muted-foreground">{c.description}</p>
+                )}
+                <Badge variant="outline">
+                  {t('dictionary.collections.wordsInSet', { count: c.predefinedWordCount ?? 0 })}
+                </Badge>
+              </button>
+            )}
+          />
         </div>
       )}
     </PageContainer>

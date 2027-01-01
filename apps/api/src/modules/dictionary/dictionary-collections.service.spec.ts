@@ -129,6 +129,73 @@ describe('DictionaryCollectionsService', () => {
       assert.equal(result[0].name, 'Public');
     });
 
+    it('should return the stored sortOrder of every collection and keep the other fields and the order', async () => {
+      const publicCollection = (id: string, sortOrder: number) => ({
+        id,
+        nameRu: `${id} ru`,
+        nameUk: `${id} uk`,
+        nameEn: `${id} en`,
+        personalName: '',
+        description: `${id} description`,
+        isPublic: true,
+        sortOrder,
+        words: [{ id: 'w1' }, { id: 'w2' }],
+        _count: { predefinedWords: 7 },
+      });
+      prisma.user.findUnique.mock.mockImplementation(async () => ({ nativeLanguage: 'EN' }));
+      prisma.dictionaryCollection.findMany.mock.mockImplementationOnce(
+        async () => [
+          publicCollection('pub1', 0),
+          publicCollection('pub2', 3),
+          publicCollection('pub3', 3),
+        ],
+        0,
+      );
+      prisma.dictionaryCollection.findMany.mock.mockImplementationOnce(
+        async () => [
+          {
+            id: 'personal1',
+            personalName: 'My words',
+            description: null,
+            isPublic: false,
+            sortOrder: 4,
+            _count: { words: 2 },
+          },
+        ],
+        1,
+      );
+
+      const result = await service.getCollections('user1');
+
+      const expectedPublic = (id: string, sortOrder: number) => ({
+        id,
+        name: `${id} en`,
+        description: `${id} description`,
+        isPublic: true,
+        sortOrder,
+        wordCount: 2,
+        predefinedWordCount: 7,
+        type: 'predefined',
+      });
+      assert.deepEqual(result, [
+        expectedPublic('pub1', 0),
+        expectedPublic('pub2', 3),
+        expectedPublic('pub3', 3),
+        {
+          id: 'personal1',
+          name: 'My words',
+          description: null,
+          isPublic: false,
+          sortOrder: 4,
+          wordCount: 2,
+          type: 'personal',
+        },
+      ]);
+      const publicQuery = prisma.dictionaryCollection.findMany.mock.calls[0].arguments[0];
+      assert.deepEqual(publicQuery.where, { isPublic: true });
+      assert.deepEqual(publicQuery.orderBy, { sortOrder: 'asc' });
+    });
+
     it('should return empty array when no collections exist', async () => {
       prisma.user.findUnique.mock.mockImplementation(async () => ({ nativeLanguage: 'EN' }));
       prisma.dictionaryCollection.findMany.mock.mockImplementationOnce(async () => [], 0);

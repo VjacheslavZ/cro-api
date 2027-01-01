@@ -296,7 +296,7 @@ DELETE /dictionary/words/:id                # remove word
 PATCH  /dictionary/words/:id/collection     # assign/unassign collection
 PATCH  /dictionary/words/batch              # batch assign to collection { wordIds, collectionId }
 GET    /dictionary/suggestions?word=X       # shared translation pool (filtered by user's nativeLanguage)
-GET    /dictionary/collections              # predefined + personal collections
+GET    /dictionary/collections              # predefined (ascending sortOrder) + personal collections, each with sortOrder; the web app groups word sets by it
 POST   /dictionary/collections              # create personal collection
 PATCH  /dictionary/collections/:id          # update personal collection
 DELETE /dictionary/collections/:id          # delete personal collection

@@ -106,6 +106,11 @@ The top navigation bar is persistent on all authenticated pages.
 **States**:
 - `loading`: Chips show skeleton loaders while user profile loads
 - `unauthenticated`: Nav menus hidden; only logo and language selector shown
+- `words to review`: While the student has words due for review, an orange dot (8 px) marks the way to the Vocabulary page: it is at the top right corner of the "Exercises" label, and of the "Vocabulary" item inside that menu. No other item has it
+  - Dark orange (`#c2410c`) in the light theme, light orange (`#fdba74`) in the dark theme (token `streak-foreground`)
+  - No number (the number is on the Vocabulary and Home pages) and no animation; the header and the menu items do not move when the dot appears or disappears
+  - Screen readers read "you have words to review" after the label, in the interface language
+  - No dot while the first count is loading or if it could not be loaded
 
 ### 2.2 Footer
 
@@ -292,7 +297,8 @@ Each card: title + one-line description + full-width button at bottom. Cards lif
 
 **Layout**:
 - Page title + subtitle
-- Grid of topic cards (responsive: 1 column mobile, 2-3 columns desktop)
+- Grid of topic cards (responsive: 1 column mobile, 2-3 columns desktop), in ascending sort order
+- **Group divider**: a thin horizontal line across the full width of the grid between neighbouring groups of topics with different sort orders. Each group starts on a new grid row. There is no line before the first group or after the last, and none when all topics have the same sort order. The sort order number itself is never shown
 
 **Topic Card**:
 
@@ -891,11 +897,13 @@ See [Section 5 — Shared Dialogs](#5-shared-dialogs).
 **Layout**:
 - Two sections with headings
 - Collection cards in each section
-- "Create Collection" button (top right or at bottom of personal section)
+- "Create Collection" button (top right; on narrow screens it wraps below the title)
 
 #### Section 1: "From Word Sets" (read-only)
 
 Collections the user has imported words from (admin-created predefined sets). These are read-only — no edit or delete.
+
+The cards are divided into sort order groups, as on the Grammar Topics List (section 3.4): a full-width line between groups, and each group on a new grid row. Groups are built only from the sets shown here, so a sort order with no shown set adds no line. Section 2 has no dividers.
 
 ```
 ┌────────────────────────┐
@@ -958,7 +966,8 @@ Collections the user has imported words from (admin-created predefined sets). Th
 
 **Layout**:
 - Page title + subtitle (explaining what word sets are)
-- Grid of collection cards (responsive)
+- Grid of collection cards (responsive), in ascending sort order
+- The cards are divided into sort order groups, as on the Grammar Topics List (section 3.4): a full-width line between groups, each group on a new grid row, and no line when all sets have the same sort order
 
 **Collection Card**:
 
@@ -1557,6 +1566,8 @@ The desktop header with dropdown menus does not translate well to mobile. Requir
 - Navigation links: Grammar, Vocabulary, My Dictionary, Collections, Word Sets
 - Divider
 - Settings, Logout
+
+**Words to review**: the same orange dot as on desktop (see [2.1](#21-header)) is at the top right corner of the hamburger button, and next to "Vocabulary" in the drawer. The section heading "Exercises" in the drawer has no dot.
 
 #### Bottom Navigation Bar (alternative to drawer)
 

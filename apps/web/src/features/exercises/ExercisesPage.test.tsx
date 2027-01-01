@@ -5,6 +5,7 @@ import { ExerciseType, type TopicProgress } from '@cro/shared';
 
 import { apiClient } from '../../api/client';
 import { useFinishSession, useResetCycle } from '../../api/exercises';
+import { cardSequence } from '../../test-utils/cardSequence';
 import { renderWithProviders } from '../../test-utils/renderWithProviders';
 import { ExercisesPage } from './ExercisesPage';
 
@@ -190,5 +191,78 @@ describe('ExercisesPage progress', () => {
     expect(within(card('Topic A')).getByText('10%')).toBeInTheDocument();
     expect(within(card('Topic B')).getByText('5 / 25')).toBeInTheDocument();
     expect(within(card('Topic B')).getByText('20%')).toBeInTheDocument();
+  });
+});
+
+describe('ExercisesPage sort order groups', () => {
+  const NAMES = ['Topic A', 'Topic B', 'Topic C', 'Topic D'];
+
+  function mockTopics(sortOrders: number[]) {
+    const topics = sortOrders.map((sortOrder, i) => ({
+      ...topic(`t${i}`, NAMES[i], [ExerciseType.FLASHCARDS]),
+      sortOrder,
+    }));
+    mockedApiClient.get.mockImplementation(async (url: string) => ({
+      data: url === '/content/topics' ? topics : [],
+    }));
+  }
+
+  /** The cards and dividers of the loaded page, in DOM order. */
+  async function pageSequence() {
+    const firstCard = await screen.findByRole('link', { name: /Topic A/ });
+    return cardSequence(firstCard.parentElement!, NAMES);
+  }
+
+  beforeEach(() => {
+    mockedApiClient.get.mockReset();
+  });
+
+  it('divides topics with sort orders 1, 1, 2, 5 after the second and the third card', async () => {
+    mockTopics([1, 1, 2, 5]);
+
+    renderPage();
+
+    expect(await pageSequence()).toEqual(['Topic A', 'Topic B', '|', 'Topic C', '|', 'Topic D']);
+    expect(screen.getAllByRole('separator')).toHaveLength(2);
+  });
+
+  it.each([
+    ['all topics have the same sort order', [4, 4, 4], ['Topic A', 'Topic B', 'Topic C']],
+    ['there is only one topic', [4], ['Topic A']],
+  ])('has no divider when %s', async (_case, sortOrders, expected) => {
+    mockTopics(sortOrders);
+
+    renderPage();
+
+    expect(await pageSequence()).toEqual(expected);
+    expect(screen.queryByRole('separator')).not.toBeInTheDocument();
+  });
+
+  it('has no divider in the loading, error and empty states', async () => {
+    mockedApiClient.get.mockImplementation(() => new Promise(() => {}));
+    const loading = renderPage();
+    expect(loading.container.querySelectorAll('[data-slot="skeleton"]').length).toBeGreaterThan(0);
+    expect(screen.queryByRole('separator')).not.toBeInTheDocument();
+    loading.unmount();
+
+    mockedApiClient.get.mockRejectedValue(new Error('network error'));
+    const failed = renderPage();
+    expect(await screen.findByRole('button', { name: 'Retry' })).toBeInTheDocument();
+    expect(screen.queryByRole('separator')).not.toBeInTheDocument();
+    failed.unmount();
+
+    mockTopics([]);
+    renderPage();
+    expect(await screen.findByText('No topics available')).toBeInTheDocument();
+    expect(screen.queryByRole('separator')).not.toBeInTheDocument();
+  });
+
+  it('does not show sort order numbers', async () => {
+    mockTopics([701, 802]);
+
+    const { container } = renderPage();
+
+    expect(await pageSequence()).toEqual(['Topic A', '|', 'Topic B']);
+    expect(container.innerHTML).not.toMatch(/701|802/);
   });
 });
