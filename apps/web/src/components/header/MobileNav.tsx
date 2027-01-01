@@ -7,6 +7,7 @@ import { cn } from 'cn';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 
+import { DueWordsMarker } from './DueWordsMarker';
 import { DICTIONARY_NAV, EXERCISES_NAV, LESSONS_LINK, type NavLinkItem } from './navLinks';
 import { StatPills } from './StatPills';
 
@@ -16,6 +17,7 @@ const DESKTOP_NAV_QUERY = '(min-width: 850px)';
 interface MobileNavProps {
   xp: number;
   streak: number;
+  hasDueWords: boolean;
 }
 
 /**
@@ -23,7 +25,7 @@ interface MobileNavProps {
  * breakpoint (850px). Closes on link click, and when the window grows past the breakpoint (the
  * trigger is hidden there, so an open sheet could not be closed from the header).
  */
-export function MobileNav({ xp, streak }: MobileNavProps) {
+export function MobileNav({ xp, streak, hasDueWords }: MobileNavProps) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
 
@@ -37,7 +39,7 @@ export function MobileNav({ xp, streak }: MobileNavProps) {
     return () => query.removeEventListener('change', closeOnDesktop);
   }, []);
 
-  const renderLink = ({ to, labelKey }: NavLinkItem) => (
+  const renderLink = ({ to, labelKey, showsDueWords }: NavLinkItem) => (
     <NavLink
       key={to}
       to={to}
@@ -50,17 +52,20 @@ export function MobileNav({ xp, streak }: MobileNavProps) {
         )
       }
     >
-      {t(labelKey)}
+      <span className="relative">
+        {t(labelKey)}
+        {showsDueWords && hasDueWords && <DueWordsMarker className="-top-0.5 -right-2" />}
+      </span>
     </NavLink>
   );
 
   return (
     <Sheet open={open} onOpenChange={setOpen}>
-      <SheetTrigger
-        render={<Button variant="ghost" size="icon" className="nav:hidden" />}
-        aria-label={t('header.openMenu')}
-      >
+      <SheetTrigger render={<Button variant="ghost" size="icon" className="relative nav:hidden" />}>
         <MenuIcon />
+        {/* Not an aria-label: it would hide the text of the marker from screen readers. */}
+        <span className="sr-only">{t('header.openMenu')}</span>
+        {hasDueWords && <DueWordsMarker className="top-0.5 right-0.5" />}
       </SheetTrigger>
 
       <SheetContent side="left" className="w-72 gap-2">

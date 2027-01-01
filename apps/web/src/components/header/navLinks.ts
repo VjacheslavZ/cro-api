@@ -6,6 +6,8 @@ export interface NavLinkItem {
   to: string;
   /** i18n key of the link label. */
   labelKey: string;
+  /** Show DueWordsMarker on this link while the student has words to review. */
+  showsDueWords?: boolean;
 }
 
 export interface NavGroup {
@@ -18,7 +20,7 @@ export const EXERCISES_NAV: NavGroup = {
   titleKey: 'nav.exercises',
   links: [
     { to: '/exercises/grammar', labelKey: 'nav.grammar' },
-    { to: '/exercises/vocabulary', labelKey: 'nav.vocabulary' },
+    { to: '/exercises/vocabulary', labelKey: 'nav.vocabulary', showsDueWords: true },
   ],
 };
 

@@ -37,26 +37,30 @@ const LEARN_WORDS_RESULT_KEYS = [
   'wordProgressUnavailable',
 ].map((key) => `exercises.learnWords.${key}`);
 
+const HEADER_KEYS = ['header.wordsToReview'];
+
 describe('locale files', () => {
   // fallbackLng is 'en', so a key missing in ru/uk would silently show English at runtime.
-  it.each([...CYCLE_PROGRESS_KEYS, ...SPEED_QUIZ_RESET_KEYS, ...LEARN_WORDS_RESULT_KEYS])(
-    '%s exists in en, ru and uk with the same placeholders',
-    (key) => {
-      const reference = lookup(en as Tree, key);
-      expect(typeof reference).toBe('string');
-      expect((reference as string).trim()).not.toBe('');
+  it.each([
+    ...CYCLE_PROGRESS_KEYS,
+    ...SPEED_QUIZ_RESET_KEYS,
+    ...LEARN_WORDS_RESULT_KEYS,
+    ...HEADER_KEYS,
+  ])('%s exists in en, ru and uk with the same placeholders', (key) => {
+    const reference = lookup(en as Tree, key);
+    expect(typeof reference).toBe('string');
+    expect((reference as string).trim()).not.toBe('');
 
-      for (const [lng, tree] of Object.entries({ ru, uk })) {
-        const value = lookup(tree as Tree, key);
-        expect({ lng, type: typeof value }).toEqual({ lng, type: 'string' });
-        expect((value as string).trim()).not.toBe('');
-        expect({ lng, placeholders: placeholders(value as string) }).toEqual({
-          lng,
-          placeholders: placeholders(reference as string),
-        });
-      }
-    },
-  );
+    for (const [lng, tree] of Object.entries({ ru, uk })) {
+      const value = lookup(tree as Tree, key);
+      expect({ lng, type: typeof value }).toEqual({ lng, type: 'string' });
+      expect((value as string).trim()).not.toBe('');
+      expect({ lng, placeholders: placeholders(value as string) }).toEqual({
+        lng,
+        placeholders: placeholders(reference as string),
+      });
+    }
+  });
 
   it.each([
     ['en', en, /learned words/i],

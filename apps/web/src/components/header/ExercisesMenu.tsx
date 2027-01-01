@@ -10,21 +10,32 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 
+import { DueWordsMarker } from './DueWordsMarker';
 import { EXERCISES_NAV } from './navLinks';
 
-export function ExercisesMenu() {
+interface ExercisesMenuProps {
+  hasDueWords: boolean;
+}
+
+export function ExercisesMenu({ hasDueWords }: ExercisesMenuProps) {
   const { t } = useTranslation();
 
   return (
     <DropdownMenu>
       <DropdownMenuTrigger render={<Button variant="ghost" />}>
-        {t(EXERCISES_NAV.titleKey)}
+        <span className="relative">
+          {t(EXERCISES_NAV.titleKey)}
+          {hasDueWords && <DueWordsMarker className="-top-0.5 -right-2" />}
+        </span>
         <ChevronDownIcon data-icon="inline-end" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start">
-        {EXERCISES_NAV.links.map(({ to, labelKey }) => (
+        {EXERCISES_NAV.links.map(({ to, labelKey, showsDueWords }) => (
           <DropdownMenuItem key={to} render={<Link to={to} />}>
-            {t(labelKey)}
+            <span className="relative">
+              {t(labelKey)}
+              {showsDueWords && hasDueWords && <DueWordsMarker className="-top-0.5 -right-2" />}
+            </span>
           </DropdownMenuItem>
         ))}
       </DropdownMenuContent>

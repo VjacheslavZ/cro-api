@@ -69,6 +69,7 @@
   },
   "header": {
     "openMenu": "Відкрити меню",
+    "wordsToReview": "є слова для повторення",
     "settings": "Налаштування",
     "logout": "Вийти",
     "role": "Роль",
