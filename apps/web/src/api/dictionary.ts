@@ -19,6 +19,8 @@ import {
   type StartSpeedQuizResponse,
 } from '@cro/shared';
 
+import { useAppSelector } from '@/store';
+
 import { apiClient } from './client';
 
 // --- Words ---
@@ -314,15 +316,32 @@ export function useFinishDictionaryPractice() {
 
 // --- Revision (FSRS) ---
 
+/** First element of the due-count query key; the second one is the id of the student. */
+const REVIEW_DUE_COUNT_KEY = 'dictionary-review-due-count';
+const REVIEW_DUE_COUNT_STALE_TIME = 5 * 60 * 1000;
+
+/**
+ * Number of the current student's words that are due for review now. The header marker,
+ * VocabularyPage and HomePage share this query, so they show the same count with one request.
+ * @returns Query without data for a guest, for whom no request is sent
+ */
 export function useDictionaryReviewDueCount() {
+  const userId = useAppSelector((state) => state.auth.user?.id);
   return useQuery<number>({
-    queryKey: ['dictionary-review-due-count'],
+    // The id keeps the count of a previous student in this tab away from the next one.
+    queryKey: [REVIEW_DUE_COUNT_KEY, userId],
     queryFn: async () => {
       const { data } = await apiClient.get<DictionaryReviewDueCountResponse>(
         '/dictionary/review/due-count',
       );
       return data.dueCount;
     },
+    enabled: !!userId,
+    staleTime: REVIEW_DUE_COUNT_STALE_TIME,
+    // Drop the count at sign-out: a student who signs in again must get a new one.
+    gcTime: 0,
+    // An idle app sends no requests, so a network reconnect must not cause one.
+    refetchOnReconnect: false,
   });
 }
 
@@ -350,7 +369,7 @@ export function useFinishDictionaryReview() {
       return data;
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['dictionary-review-due-count'] });
+      queryClient.invalidateQueries({ queryKey: [REVIEW_DUE_COUNT_KEY] });
       queryClient.invalidateQueries({ queryKey: ['dictionary-words'] });
     },
   });
