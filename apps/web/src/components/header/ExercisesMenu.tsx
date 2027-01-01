@@ -29,7 +29,8 @@ export function ExercisesMenu({ hasDueWords }: ExercisesMenuProps) {
         </span>
         <ChevronDownIcon data-icon="inline-end" />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start">
+      {/* As wide as the longest label needs: on a wrapped label the dot would sit far from the text */}
+      <DropdownMenuContent align="start" className="w-auto min-w-(--anchor-width)">
         {EXERCISES_NAV.links.map(({ to, labelKey, showsDueWords }) => (
           <DropdownMenuItem key={to} render={<Link to={to} />}>
             <span className="relative">
