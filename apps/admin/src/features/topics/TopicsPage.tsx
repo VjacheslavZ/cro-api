@@ -1,9 +1,18 @@
+/**
+ * @module TopicsPage
+ * @description Admin page for managing exercise topics.
+ * Two-tab layout: "Topics" (searchable table with edit/delete) and "Create/Edit Topic" (form).
+ * Clicking Edit in the table switches to the form tab pre-populated with the selected topic.
+ * The search text lives here, not in the table, because the table unmounts when the tab changes.
+ * @usedBy AppRouter (/topics)
+ */
 import { useState } from 'react';
 import { Box, Tab, Tabs, Typography } from '@mui/material';
 
 import { TopicsTable } from './TopicsTable.tsx';
 import { CreateTopicForm } from './CreateTopicForm.tsx';
 
+/** Shape of an exercise topic as returned by GET /admin/topics. */
 export interface TopicData {
   id: string;
   nameHr: string;
@@ -20,8 +29,13 @@ export interface TopicData {
   createdAt: string;
 }
 
+/**
+ * Renders the tabbed topics management page.
+ * Switching back to the "Topics" tab resets the edit state and keeps the search text.
+ */
 export function TopicsPage() {
   const [tab, setTab] = useState(0);
+  const [search, setSearch] = useState('');
   const [editingTopic, setEditingTopic] = useState<TopicData | null>(null);
 
   const handleEdit = (topic: TopicData) => {
@@ -52,7 +66,7 @@ export function TopicsPage() {
           <Tab label={editingTopic ? 'Edit Topic' : 'Create Topic'} />
         </Tabs>
       </Box>
-      {tab === 0 && <TopicsTable onEdit={handleEdit} />}
+      {tab === 0 && <TopicsTable search={search} onSearchChange={setSearch} onEdit={handleEdit} />}
       {tab === 1 && <CreateTopicForm topic={editingTopic} onDone={handleFormDone} />}
     </Box>
   );

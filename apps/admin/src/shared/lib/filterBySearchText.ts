@@ -2,7 +2,7 @@
  * @module filterBySearchText
  * @description Client-side text search shared by the admin lists. It compares letters as typed:
  * case is ignored, diacritics are not ("c" does not find "č").
- * @usedBy useExerciseSearch
+ * @usedBy useExerciseSearch, TopicsTable
  */
 
 /**

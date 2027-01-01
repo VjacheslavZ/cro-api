@@ -1,5 +1,15 @@
+/**
+ * @module TopicsTable
+ * @description Table listing all exercise topics, with a client-side search by name.
+ * Clicking a row navigates to the topic's exercise items. Edit opens the form tab in the parent.
+ * Delete shows ConfirmDeleteDialog and calls DELETE /admin/topics/:id; the API refuses to delete
+ * a topic that has items, and its message is shown.
+ * Invalidates ['topics'] on delete success.
+ * @usedBy TopicsPage
+ */
 import { useState } from 'react';
 import {
+  Box,
   Table,
   TableBody,
   TableCell,
@@ -18,6 +28,8 @@ import { useNavigate } from 'react-router-dom';
 import { apiClient } from '../../api/client';
 import { QueryState } from '../../shared/components/QueryState';
 import { ConfirmDeleteDialog } from '../../shared/components/ConfirmDeleteDialog';
+import { ExerciseSearchField } from '../../shared/components/ExerciseSearchField';
+import { filterBySearchText } from '../../shared/lib/filterBySearchText';
 import type { TopicData } from './TopicsPage';
 
 const TYPE_LABELS: Record<string, string> = {
@@ -38,11 +50,27 @@ function getAxiosErrorMessage(err: unknown): string {
   return 'An error occurred';
 }
 
+const getTopicNames = (topic: TopicData) => [
+  topic.nameRu,
+  topic.nameHr,
+  topic.nameUk,
+  topic.nameEn,
+];
+
 interface TopicsTabProps {
+  search: string;
+  onSearchChange: (search: string) => void;
   onEdit: (topic: TopicData) => void;
 }
 
-export function TopicsTable({ onEdit }: TopicsTabProps) {
+/**
+ * Renders the search field and the topics table with row-click navigation and edit/delete actions.
+ * @param props.search - Search text; kept by the parent, because this table unmounts with its tab
+ * @param props.onSearchChange - Called with the new text on every change of the search field
+ * @param props.onEdit - Called with the selected topic when the Edit icon is clicked;
+ *   parent switches to the form tab pre-populated with this data
+ */
+export function TopicsTable({ search, onSearchChange, onEdit }: TopicsTabProps) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
@@ -76,16 +104,26 @@ export function TopicsTable({ onEdit }: TopicsTabProps) {
   const queryState = QueryState({ isLoading, error, errorMessage: 'Failed to load topics' });
   if (queryState) return queryState;
 
+  const visibleTopics = filterBySearchText(topics, search, getTopicNames);
+
   return (
     <>
+      <Box sx={{ mb: 2 }}>
+        <ExerciseSearchField
+          value={search}
+          onChange={onSearchChange}
+          placeholder="Search by name (RU, HR, UA, EN)…"
+        />
+      </Box>
+
       <TableContainer component={Paper}>
         <Table>
           <TableHead>
             <TableRow>
-              <TableCell>Name (HR)</TableCell>
-              <TableCell>Name (EN)</TableCell>
-              <TableCell>Name (UA)</TableCell>
               <TableCell>Name (RU)</TableCell>
+              <TableCell>Name (HR)</TableCell>
+              <TableCell>Name (UA)</TableCell>
+              <TableCell>Name (EN)</TableCell>
               <TableCell>Exercise Types</TableCell>
               <TableCell>Sort Order</TableCell>
               <TableCell>Active</TableCell>
@@ -93,17 +131,24 @@ export function TopicsTable({ onEdit }: TopicsTabProps) {
             </TableRow>
           </TableHead>
           <TableBody>
-            {topics?.map((topic) => (
+            {search.trim() !== '' && visibleTopics.length === 0 && (
+              <TableRow>
+                <TableCell colSpan={8} align="center">
+                  No topics found
+                </TableCell>
+              </TableRow>
+            )}
+            {visibleTopics.map((topic) => (
               <TableRow
                 key={topic.id}
                 hover
                 sx={{ cursor: 'pointer' }}
                 onClick={() => navigate(`/topics/${topic.id}/items`)}
               >
-                <TableCell>{topic.nameHr}</TableCell>
-                <TableCell>{topic.nameEn}</TableCell>
-                <TableCell>{topic.nameUk}</TableCell>
                 <TableCell>{topic.nameRu}</TableCell>
+                <TableCell>{topic.nameHr}</TableCell>
+                <TableCell>{topic.nameUk}</TableCell>
+                <TableCell>{topic.nameEn}</TableCell>
                 <TableCell>
                   <Stack direction="row" spacing={0.5}>
                     {topic.exerciseTypes.map((type) => (
