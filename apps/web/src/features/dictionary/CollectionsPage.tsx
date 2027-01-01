@@ -94,8 +94,8 @@ export function CollectionsPage() {
                     className={cardBodyClass}
                     onClick={() => navigate(`/dictionary/my?collectionId=${c.id}`)}
                   >
-                    <div className="mb-1 flex items-center gap-2">
-                      <span className="text-lg font-medium">{c.name}</span>
+                    <div className="mb-1 flex flex-wrap items-center gap-x-2 gap-y-1">
+                      <span className="min-w-0 text-lg font-medium wrap-break-word">{c.name}</span>
                       <Badge variant="outline" className="border-primary text-primary">
                         {t('dictionary.collections.wordSet')}
                       </Badge>
