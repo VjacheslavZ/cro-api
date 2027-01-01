@@ -897,7 +897,7 @@ See [Section 5 — Shared Dialogs](#5-shared-dialogs).
 **Layout**:
 - Two sections with headings
 - Collection cards in each section
-- "Create Collection" button (top right or at bottom of personal section)
+- "Create Collection" button (top right; on narrow screens it wraps below the title)
 
 #### Section 1: "From Word Sets" (read-only)
 

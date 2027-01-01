@@ -67,7 +67,7 @@ export function CollectionsPage() {
 
   return (
     <PageContainer size="md" className="py-8">
-      <div className="mb-6 flex items-center justify-between gap-4">
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
         <h1 className="text-3xl font-semibold">{t('dictionary.collections.title')}</h1>
         <Button
           onClick={() => {
