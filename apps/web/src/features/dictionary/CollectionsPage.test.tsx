@@ -91,6 +91,39 @@ describe('CollectionsPage', () => {
     expect(screen.queryByRole('separator')).not.toBeInTheDocument();
   });
 
+  it('has no divider for one shown word set', async () => {
+    renderPage([wordSet('Set A', 1, 4), wordSet('Set B', 2, 0)]);
+
+    expect(await sectionSequence('From Word Sets')).toEqual(['Set A']);
+    expect(screen.queryByRole('separator')).not.toBeInTheDocument();
+  });
+
+  it('keeps the loading, error and empty states', async () => {
+    mockedApiClient.get.mockImplementation(() => new Promise(() => {}));
+    const loading = renderWithProviders(<CollectionsPage />);
+    expect(screen.getByRole('status')).toBeInTheDocument();
+    expect(screen.queryByRole('separator')).not.toBeInTheDocument();
+    loading.unmount();
+
+    mockedApiClient.get.mockRejectedValue(new Error('network error'));
+    const failed = renderWithProviders(<CollectionsPage />);
+    expect(await screen.findByRole('alert')).toHaveTextContent('An error occurred');
+    expect(screen.queryByRole('separator')).not.toBeInTheDocument();
+    failed.unmount();
+
+    renderPage([]);
+    expect(await screen.findByText('No collections yet')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'From Word Sets' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('separator')).not.toBeInTheDocument();
+  });
+
+  it('does not show sort order numbers', async () => {
+    renderPage([wordSet('Set A', 701, 4), wordSet('Set C', 802, 1), personal('Mine A', 903)]);
+
+    expect(await sectionSequence('From Word Sets')).toEqual(['Set A', '|', 'Set C']);
+    expect(document.body.innerHTML).not.toMatch(/701|802|903/);
+  });
+
   it('a card still opens the filtered dictionary', async () => {
     const user = userEvent.setup();
     renderPage([wordSet('Set A', 1, 4), { ...wordSet('Set C', 5, 1), id: 'c-id' }]);
