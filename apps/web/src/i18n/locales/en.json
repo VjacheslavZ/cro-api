@@ -69,6 +69,7 @@
   },
   "header": {
     "openMenu": "Open menu",
+    "wordsToReview": "you have words to review",
     "settings": "Settings",
     "logout": "Log out",
     "role": "Role",

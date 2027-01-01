@@ -106,6 +106,11 @@ The top navigation bar is persistent on all authenticated pages.
 **States**:
 - `loading`: Chips show skeleton loaders while user profile loads
 - `unauthenticated`: Nav menus hidden; only logo and language selector shown
+- `words to review`: While the student has words due for review, an orange dot (8 px) marks the way to the Vocabulary page: it is at the top right corner of the "Exercises" label, and of the "Vocabulary" item inside that menu. No other item has it
+  - Dark orange (`#c2410c`) in the light theme, light orange (`#fdba74`) in the dark theme (token `streak-foreground`)
+  - No number (the number is on the Vocabulary and Home pages) and no animation; the header and the menu items do not move when the dot appears or disappears
+  - Screen readers read "you have words to review" after the label, in the interface language
+  - No dot while the first count is loading or if it could not be loaded
 
 ### 2.2 Footer
 
@@ -1557,6 +1562,8 @@ The desktop header with dropdown menus does not translate well to mobile. Requir
 - Navigation links: Grammar, Vocabulary, My Dictionary, Collections, Word Sets
 - Divider
 - Settings, Logout
+
+**Words to review**: the same orange dot as on desktop (see [2.1](#21-header)) is at the top right corner of the hamburger button, and next to "Vocabulary" in the drawer. The section heading "Exercises" in the drawer has no dot.
 
 #### Bottom Navigation Bar (alternative to drawer)
 

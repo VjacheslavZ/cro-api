@@ -1,4 +1,11 @@
-import { useMutation, useQuery, useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect } from 'react';
+import {
+  useMutation,
+  useQuery,
+  useInfiniteQuery,
+  useQueryClient,
+  type QueryClient,
+} from '@tanstack/react-query';
 import {
   SPEED_QUIZ_NOT_ENOUGH_WORDS,
   type DictionaryWord,
@@ -19,7 +26,26 @@ import {
   type StartSpeedQuizResponse,
 } from '@cro/shared';
 
+import { useAppSelector } from '@/store';
+
 import { apiClient } from './client';
+
+/** First element of the due-count query key; the second one is the id of the student. */
+const REVIEW_DUE_COUNT_KEY = 'dictionary-review-due-count';
+const REVIEW_DUE_COUNT_STALE_TIME = 5 * 60 * 1000;
+
+/**
+ * Requests the due count again after an action that can change it. Call it in `onSuccess` of
+ * every such mutation, without waiting for it.
+ * @param queryClient - Client that holds the cached count
+ */
+function refreshReviewDueCount(queryClient: QueryClient): void {
+  const filters = { queryKey: [REVIEW_DUE_COUNT_KEY] };
+  // A first load that is still running would be joined by the refetch, and its answer, older
+  // than the action, would be kept as fresh. So drop the running request first.
+  queryClient.cancelQueries(filters);
+  queryClient.invalidateQueries(filters);
+}
 
 // --- Words ---
 
@@ -90,6 +116,7 @@ export function useMarkWordAsLearned() {
       await apiClient.patch(`/dictionary/words/${wordId}/learned`);
     },
     onSuccess: () => {
+      refreshReviewDueCount(queryClient);
       queryClient.invalidateQueries({ queryKey: ['dictionary-words'] });
     },
   });
@@ -102,6 +129,7 @@ export function useDeleteWord() {
       await apiClient.delete(`/dictionary/words/${wordId}`);
     },
     onSuccess: () => {
+      refreshReviewDueCount(queryClient);
       queryClient.invalidateQueries({ queryKey: ['dictionary-words'] });
     },
   });
@@ -306,6 +334,7 @@ export function useFinishDictionaryPractice() {
       return data;
     },
     onSuccess: () => {
+      refreshReviewDueCount(queryClient);
       queryClient.invalidateQueries({ queryKey: ['dictionary-words'] });
       queryClient.removeQueries({ queryKey: ['learn-words-preview'] });
     },
@@ -314,16 +343,51 @@ export function useFinishDictionaryPractice() {
 
 // --- Revision (FSRS) ---
 
+/**
+ * Number of the current student's words that are due for review now. The header marker,
+ * VocabularyPage and HomePage share this query, so they show the same count with one request.
+ * @returns Query without data for a guest, for whom no request is sent
+ */
 export function useDictionaryReviewDueCount() {
+  const userId = useAppSelector((state) => state.auth.user?.id);
   return useQuery<number>({
-    queryKey: ['dictionary-review-due-count'],
+    // The id keeps the count of a previous student in this tab away from the next one.
+    queryKey: [REVIEW_DUE_COUNT_KEY, userId],
     queryFn: async () => {
       const { data } = await apiClient.get<DictionaryReviewDueCountResponse>(
         '/dictionary/review/due-count',
       );
       return data.dueCount;
     },
+    enabled: !!userId,
+    staleTime: REVIEW_DUE_COUNT_STALE_TIME,
+    // Drop the count at sign-out: a student who signs in again must get a new one.
+    gcTime: 0,
+    // An idle app sends no requests, so a network reconnect must not cause one.
+    refetchOnReconnect: false,
   });
+}
+
+/**
+ * Requests the due count again when the student opens another page and the known count is more
+ * than 5 minutes old or its last request failed. Needed in the header, which stays mounted when
+ * the route changes, so TanStack Query does not check the age of the count by itself.
+ * @param pathname - Path of the current page
+ */
+export function useRefreshStaleReviewDueCount(pathname: string): void {
+  const queryClient = useQueryClient();
+  useEffect(() => {
+    queryClient.refetchQueries(
+      {
+        queryKey: [REVIEW_DUE_COUNT_KEY],
+        // Leaves out guests, whose query is disabled.
+        type: 'active',
+        predicate: (query) => query.isStaleByTime(REVIEW_DUE_COUNT_STALE_TIME),
+      },
+      // Join a request that is already running, for example one started by the new page.
+      { cancelRefetch: false },
+    );
+  }, [queryClient, pathname]);
 }
 
 export function useStartDictionaryReview() {
@@ -350,7 +414,7 @@ export function useFinishDictionaryReview() {
       return data;
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['dictionary-review-due-count'] });
+      refreshReviewDueCount(queryClient);
       queryClient.invalidateQueries({ queryKey: ['dictionary-words'] });
     },
   });

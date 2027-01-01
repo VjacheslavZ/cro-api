@@ -309,7 +309,7 @@ Long-term retention exercise for words the user has already learned, using the F
 
 ```
 Vocabulary Page
-  └─ "Revision" card (shown only when due count > 0, with a due-count badge)
+  └─ "Revision" card (always shown; has a due-count badge when due count > 0)
        └─ POST /dictionary/review/sessions
             └─ /dictionary/review/:sessionId  (Session)
                  ├─ Shows Croatian word, tap to reveal translation
@@ -369,7 +369,16 @@ Each `items[]` entry is `{ wordId, wordHr, translation, intervals: { again, hard
 | `dictionary/Review/DictionaryReviewPage.tsx` | Session orchestrator (route `/dictionary/review/:sessionId`) |
 | `dictionary/Review/DictionaryReviewResultsPage.tsx` | Results screen (route `/dictionary/review/results/:sessionId`) |
 
-Entry point: a "Revision" card on `VocabularyPage.tsx`, shown only when `useDictionaryReviewDueCount()` is greater than 0.
+Entry point: a "Revision" card on `VocabularyPage.tsx`. The card is always shown; its badge with the number appears only when `useDictionaryReviewDueCount()` is greater than 0. `HomePage.tsx` has a "Revision" card with the same badge.
+
+Second sign of due words: an orange dot without a number in the header (`components/header/DueWordsMarker.tsx`), on every page. It marks the "Exercises" button (from 850 px) or the burger button (below 850 px), and the "Vocabulary" item in both menus.
+
+The header and both pages share one query, so they always agree and send one request. The count is requested again:
+
+- after a finished review or practice session (including Learn Words and Speed Quiz), after marking a word as learned, and after deleting a word;
+- when the student opens another page or returns to the browser tab, if the count is more than 5 minutes old or its last request failed.
+
+An idle app sends no due-count requests. If a refresh fails, the last known count stays.
 
 ### Deliberately out of scope (MVP)
 
