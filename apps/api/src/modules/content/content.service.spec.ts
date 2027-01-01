@@ -160,6 +160,8 @@ describe('ContentService', () => {
       assert.equal(prisma.exerciseTopic.findMany.mock.callCount(), 1);
       const args = prisma.exerciseTopic.findMany.mock.calls[0].arguments[0];
       assert.deepEqual(args.where, { isActive: true });
+      // The web app draws its dividers from this order and does not sort again.
+      assert.deepEqual(args.orderBy, { sortOrder: 'asc' });
       assert.equal(result.length, 1);
       assert.deepEqual(result[0].exerciseTypes, [
         ExerciseType.FLASHCARDS,
