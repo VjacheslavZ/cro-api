@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient } from '@tanstack/react-query';
+import { useLocation } from 'react-router-dom';
 
 import { HomePage } from '@/features/home/HomePage';
 import { VocabularyPage } from '@/features/exercises/VocabularyPage';
@@ -105,6 +106,11 @@ function renderHeader(user: UserProfile | null = ANA, page: ReactNode = null) {
 /** Every dot on the page, also in an open menu. */
 const dots = () => [...document.querySelectorAll('.bg-streak-foreground')];
 
+/** Shows the path of the current page. */
+function CurrentPath() {
+  return <output data-testid="path">{useLocation().pathname}</output>;
+}
+
 const returnToTab = () => act(() => window.dispatchEvent(new Event('visibilitychange')));
 
 const MENUS: [menu: string, burgerOrButton: RegExp, popupRole: string, itemRole: string][] = [
@@ -132,7 +138,7 @@ describe('Header marker for words to review', () => {
     async (_menu, trigger, popupRole, itemRole) => {
       const user = userEvent.setup();
       dueCountRequest.mockResolvedValue(1);
-      renderHeader();
+      renderHeader(ANA, <CurrentPath />);
       await screen.findByRole('button', { name: MARKED_EXERCISES });
 
       await user.click(screen.getByRole('button', { name: trigger }));
@@ -147,6 +153,9 @@ describe('Header marker for words to review', () => {
       // Nothing else in the popup, such as the "Exercises" heading, has a marker.
       expect(popup.querySelectorAll('.bg-streak-foreground')).toHaveLength(1);
       expect(within(popup).getAllByText(/you have words to review/)).toHaveLength(1);
+
+      await user.click(marked[0] as HTMLElement);
+      expect(screen.getByTestId('path')).toHaveTextContent('/exercises/vocabulary');
     },
   );
 
@@ -224,16 +233,25 @@ describe('Header marker for words to review', () => {
     expect(await screen.findByRole('button', { name: MARKED_EXERCISES })).toBeInTheDocument();
   });
 
-  it('keeps the marker when a later refresh fails', async () => {
+  it('keeps the marker while a later refresh runs and after it failed', async () => {
     const user = userEvent.setup();
     dueCountRequest.mockResolvedValueOnce(3);
     const { age } = renderHeader();
     await screen.findByRole('button', { name: MARKED_EXERCISES });
     age(3);
 
-    dueCountRequest.mockRejectedValueOnce(new Error('Network Error'));
+    let failRefresh: (error: Error) => void = () => {};
+    dueCountRequest.mockReturnValueOnce(
+      new Promise((_resolve, reject) => {
+        failRefresh = reject;
+      }),
+    );
     await user.click(screen.getByRole('link', { name: 'Lessons' }));
     await waitFor(() => expect(dueCountRequest).toHaveBeenCalledTimes(2));
+    await flush();
+    expect(screen.getByRole('button', { name: MARKED_EXERCISES })).toBeInTheDocument();
+
+    failRefresh(new Error('Network Error'));
     await flush();
     expect(screen.getByRole('button', { name: MARKED_EXERCISES })).toBeInTheDocument();
 
@@ -365,46 +383,52 @@ describe('Header marker together with the pages', () => {
     },
   );
 
-  it('the marker and the home page never show the count of the previous student', async () => {
-    const user = userEvent.setup();
-    const answers: ((dueCount: number) => void)[] = [];
-    dueCountRequest.mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          answers.push(resolve);
-        }),
-    );
-    const { age, store } = renderHeader(ANA, <HomePage />);
-    await waitFor(() => expect(answers).toHaveLength(1));
-    answers[0](41);
-    await screen.findByRole('button', { name: MARKED_EXERCISES });
-    expect(pageCount()).toBe('41');
+  it.each([
+    ['Vocabulary', <VocabularyPage key="page" />],
+    ['home', <HomePage key="page" />],
+  ])(
+    'the marker and the %s page never show the count of the previous student',
+    async (_p, page) => {
+      const user = userEvent.setup();
+      const answers: ((dueCount: number) => void)[] = [];
+      dueCountRequest.mockImplementation(
+        () =>
+          new Promise((resolve) => {
+            answers.push(resolve);
+          }),
+      );
+      const { age, store } = renderHeader(ANA, page);
+      await waitFor(() => expect(answers).toHaveLength(1));
+      answers[0](41);
+      await screen.findByRole('button', { name: MARKED_EXERCISES });
+      expect(pageCount()).toBe('41');
 
-    // Ana logs out while a refresh of her count is still running.
-    age(41);
-    returnToTab();
-    await waitFor(() => expect(answers).toHaveLength(2));
-    await user.click(screen.getByRole('button', { name: ANA.name }));
-    await user.click(await screen.findByRole('menuitem', { name: 'Log out' }));
-    await waitFor(() => expect(store.getState().auth.user).toBeNull());
-    expect(pageCount()).toBeUndefined();
+      // Ana logs out while a refresh of her count is still running.
+      age(41);
+      returnToTab();
+      await waitFor(() => expect(answers).toHaveLength(2));
+      await user.click(screen.getByRole('button', { name: ANA.name }));
+      await user.click(await screen.findByRole('menuitem', { name: 'Log out' }));
+      await waitFor(() => expect(store.getState().auth.user).toBeNull());
+      expect(pageCount()).toBeUndefined();
 
-    act(() => {
-      store.dispatch(setUser(IVO));
-    });
-    expect(pageCount()).toBeUndefined();
-    expect(dots()).toHaveLength(0);
-    await waitFor(() => expect(answers).toHaveLength(3));
+      act(() => {
+        store.dispatch(setUser(IVO));
+      });
+      expect(pageCount()).toBeUndefined();
+      expect(dots()).toHaveLength(0);
+      await waitFor(() => expect(answers).toHaveLength(3));
 
-    answers[1](42);
-    await flush();
-    expect(pageCount()).toBeUndefined();
-    expect(dots()).toHaveLength(0);
+      answers[1](42);
+      await flush();
+      expect(pageCount()).toBeUndefined();
+      expect(dots()).toHaveLength(0);
 
-    answers[2](5);
-    await screen.findByRole('button', { name: MARKED_EXERCISES });
-    expect(pageCount()).toBe('5');
-  });
+      answers[2](5);
+      await screen.findByRole('button', { name: MARKED_EXERCISES });
+      expect(pageCount()).toBe('5');
+    },
+  );
 
   it('a finished review removes the marker, and keeps it if words are left', async () => {
     function ReviewEnd() {
