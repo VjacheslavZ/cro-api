@@ -1,0 +1,139 @@
+{
+  "version": 1,
+  "slug": "header-due-words-marker",
+  "title": "если есть слова на повторение на странице /exercises/vocabulary отображается число слов, которые нужно повторить. Нужно чтобы в header упражнения -> словарный запас была пометка о том, что есть слова на повторение, например оранжевая точка рядом с текстом",
+  "branch": "factory/header-due-words-marker",
+  "createdAt": "2027-01-01T12:24:23.845Z",
+  "updatedAt": "2027-01-01T16:31:37.929Z",
+  "stage": "ship",
+  "stages": {
+    "spec": {
+      "status": "done",
+      "attempts": 1,
+      "feedback": [],
+      "startedAt": "2027-01-01T12:24:23.874Z",
+      "completedAt": "2027-01-01T12:26:55.989Z",
+      "approvedAt": "2027-01-01T12:27:25.288Z",
+      "approvedBy": "user"
+    },
+    "plan": {
+      "status": "done",
+      "attempts": 1,
+      "feedback": [],
+      "startedAt": "2027-01-01T12:32:12.674Z",
+      "completedAt": "2027-01-01T16:09:21.066Z",
+      "approvedAt": "2027-01-01T16:09:41.310Z",
+      "approvedBy": "user"
+    },
+    "build": {
+      "status": "done",
+      "attempts": 1,
+      "feedback": [],
+      "startedAt": "2027-01-01T16:09:41.338Z",
+      "completedAt": "2027-01-01T16:27:29.379Z"
+    },
+    "verify": {
+      "status": "done",
+      "attempts": 1,
+      "feedback": [],
+      "startedAt": "2027-01-01T16:27:29.406Z",
+      "completedAt": "2027-01-01T16:28:05.373Z"
+    },
+    "review": {
+      "status": "done",
+      "attempts": 1,
+      "feedback": [],
+      "startedAt": "2027-01-01T16:28:05.400Z",
+      "completedAt": "2027-01-01T16:31:37.899Z"
+    },
+    "ship": {
+      "status": "in_progress",
+      "attempts": 1,
+      "feedback": [],
+      "startedAt": "2027-01-01T16:31:37.928Z"
+    }
+  },
+  "pr": null,
+  "history": [
+    {
+      "at": "2027-01-01T12:24:23.846Z",
+      "event": "created",
+      "stage": "spec",
+      "note": "если есть слова на повторение на странице /exercises/vocabulary отображается число слов, которые нужно повторить. Нужно чтобы в header упражнения -> словарный запас была пометка о том, что есть слова на повторение, например оранжевая точка рядом с текстом"
+    },
+    {
+      "at": "2027-01-01T12:24:23.874Z",
+      "event": "started",
+      "stage": "spec"
+    },
+    {
+      "at": "2027-01-01T12:26:55.989Z",
+      "event": "awaiting_approval",
+      "stage": "spec"
+    },
+    {
+      "at": "2027-01-01T12:27:25.288Z",
+      "event": "approved",
+      "stage": "spec",
+      "note": "user"
+    },
+    {
+      "at": "2027-01-01T12:32:12.674Z",
+      "event": "started",
+      "stage": "plan"
+    },
+    {
+      "at": "2027-01-01T16:09:21.067Z",
+      "event": "awaiting_approval",
+      "stage": "plan"
+    },
+    {
+      "at": "2027-01-01T16:09:41.310Z",
+      "event": "approved",
+      "stage": "plan",
+      "note": "user"
+    },
+    {
+      "at": "2027-01-01T16:09:41.339Z",
+      "event": "started",
+      "stage": "build"
+    },
+    {
+      "at": "2027-01-01T16:09:43.430Z",
+      "event": "base",
+      "stage": "build",
+      "note": "origin/staging"
+    },
+    {
+      "at": "2027-01-01T16:27:29.379Z",
+      "event": "completed",
+      "stage": "build"
+    },
+    {
+      "at": "2027-01-01T16:27:29.407Z",
+      "event": "started",
+      "stage": "verify"
+    },
+    {
+      "at": "2027-01-01T16:28:05.373Z",
+      "event": "completed",
+      "stage": "verify"
+    },
+    {
+      "at": "2027-01-01T16:28:05.400Z",
+      "event": "started",
+      "stage": "review"
+    },
+    {
+      "at": "2027-01-01T16:31:37.899Z",
+      "event": "completed",
+      "stage": "review"
+    },
+    {
+      "at": "2027-01-01T16:31:37.929Z",
+      "event": "started",
+      "stage": "ship"
+    }
+  ],
+  "baseRef": "origin/staging"
+}
