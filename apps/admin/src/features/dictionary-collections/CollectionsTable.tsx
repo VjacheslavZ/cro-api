@@ -1,6 +1,7 @@
 /**
  * @module CollectionsTable
- * @description Table listing all predefined dictionary collections with word counts.
+ * @description Table listing all predefined dictionary collections with word counts, with a
+ * client-side search by name.
  * Clicking a row navigates to CollectionWordsPage. Edit opens the form tab in the parent.
  * Delete shows ConfirmDeleteDialog and calls DELETE /admin/dictionary-collections/:id,
  * which cascades to remove all predefined words in that collection.
@@ -9,6 +10,7 @@
  */
 import { useState } from 'react';
 import {
+  Box,
   Table,
   TableBody,
   TableCell,
@@ -26,18 +28,31 @@ import { useNavigate } from 'react-router-dom';
 import { apiClient } from '../../api/client';
 import { QueryState } from '../../shared/components/QueryState';
 import { ConfirmDeleteDialog } from '../../shared/components/ConfirmDeleteDialog';
+import { ExerciseSearchField } from '../../shared/components/ExerciseSearchField';
+import { filterBySearchText } from '../../shared/lib/filterBySearchText';
 import type { CollectionData } from './DictionaryCollectionsPage';
 
+const getCollectionNames = (collection: CollectionData) => [
+  collection.nameRu,
+  collection.nameUk,
+  collection.nameEn,
+];
+
 interface CollectionsTableProps {
+  search: string;
+  onSearchChange: (search: string) => void;
   onEdit: (collection: CollectionData) => void;
 }
 
 /**
- * Renders the collections data table with row-click navigation and edit/delete actions.
+ * Renders the search field and the collections table with row-click navigation and edit/delete
+ * actions.
+ * @param props.search - Search text; kept by the parent, because this table unmounts with its tab
+ * @param props.onSearchChange - Called with the new text on every change of the search field
  * @param props.onEdit - Called with the selected collection when the Edit icon is clicked;
  *   parent switches to the form tab pre-populated with this data
  */
-export function CollectionsTable({ onEdit }: CollectionsTableProps) {
+export function CollectionsTable({ search, onSearchChange, onEdit }: CollectionsTableProps) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
@@ -71,15 +86,25 @@ export function CollectionsTable({ onEdit }: CollectionsTableProps) {
   const queryState = QueryState({ isLoading, error, errorMessage: 'Failed to load collections' });
   if (queryState) return queryState;
 
+  const visibleCollections = filterBySearchText(collections, search, getCollectionNames);
+
   return (
     <>
+      <Box sx={{ mb: 2 }}>
+        <ExerciseSearchField
+          value={search}
+          onChange={onSearchChange}
+          placeholder="Search by name (RU, UA, EN)…"
+        />
+      </Box>
+
       <TableContainer component={Paper}>
         <Table>
           <TableHead>
             <TableRow>
-              <TableCell>Name (EN)</TableCell>
               <TableCell>Name (RU)</TableCell>
-              <TableCell>Name (UK)</TableCell>
+              <TableCell>Name (UA)</TableCell>
+              <TableCell>Name (EN)</TableCell>
               <TableCell>Description</TableCell>
               <TableCell>Words</TableCell>
               <TableCell>Sort Order</TableCell>
@@ -87,16 +112,23 @@ export function CollectionsTable({ onEdit }: CollectionsTableProps) {
             </TableRow>
           </TableHead>
           <TableBody>
-            {collections?.map((collection) => (
+            {search.trim() !== '' && visibleCollections.length === 0 && (
+              <TableRow>
+                <TableCell colSpan={7} align="center">
+                  No collections found
+                </TableCell>
+              </TableRow>
+            )}
+            {visibleCollections.map((collection) => (
               <TableRow
                 key={collection.id}
                 hover
                 sx={{ cursor: 'pointer' }}
                 onClick={() => navigate(`/dictionary-collections/${collection.id}/words`)}
               >
-                <TableCell>{collection.nameEn}</TableCell>
                 <TableCell>{collection.nameRu}</TableCell>
                 <TableCell>{collection.nameUk}</TableCell>
+                <TableCell>{collection.nameEn}</TableCell>
                 <TableCell>{collection.description ?? '-'}</TableCell>
                 <TableCell>
                   <Chip label={collection.predefinedWordCount} size="small" color="primary" />

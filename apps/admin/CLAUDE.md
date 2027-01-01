@@ -53,9 +53,17 @@ Admin manages content as flat **ExerciseTopic** entities. Each topic can have mu
 
 ### Topic management
 
-- **List view**: table with columns — name (English), enabled exercise types (chip badges), `sortOrder`, `isActive` toggle, edit/delete actions. Clicking a row navigates to the exercise items page for that topic.
+- **List view**: table with columns — Name (RU), Name (HR), Name (UA), Name (EN), enabled exercise types (chip badges), `sortOrder`, `isActive` (Yes / No chip), edit/delete actions. Clicking a row navigates to the exercise items page for that topic.
+- **Search**: the field above the table filters the rows while typing by any of the four names (see "Name search" below)
 - **Create/Edit form**: `nameHr`, `nameRu`, `nameUk`, `nameEn`, `sortOrder` (number input), `isActive` (checkbox, default: true)
 - **Delete**: block deletion if topic has any items (show error)
+
+#### Name search (topic and collection lists)
+
+- Client-side only: both endpoints return the full list. `filterBySearchText` (`src/shared/lib/`) ignores case and outer spaces, but not diacritics ("c" does not find "č"). The exercise item tabs use the same filter through `useExerciseSearch`.
+- The search text lives in the page (`TopicsPage`, `DictionaryCollectionsPage`), not in the table, because the table unmounts when the tab changes. So it survives tab switches, deletes and saved edits, and is lost when the admin leaves the page.
+- When no row matches, the table shows "No topics found" / "No collections found", and the field stays available.
+- `ExerciseSearchField` uses its placeholder as the accessible name, so always pass a descriptive placeholder.
 
 ### Exercise items management
 
@@ -80,7 +88,8 @@ Admin manages content as flat **ExerciseTopic** entities. Each topic can have mu
 
 ### Dictionary collection management (admin)
 
-- **Route**: `/dictionary-collections` — table with columns: name, description, word count, sortOrder, edit/delete actions
+- **Route**: `/dictionary-collections` — table with columns: Name (RU), Name (UA), Name (EN), description, word count, sortOrder, edit/delete actions
+- **Search**: the field above the table filters the rows while typing by any of the three names, not by description (see "Name search" above)
 - **Create/Edit form**: `name`, `description` (optional), `sortOrder`
 - Admin-created collections have `isPublic: true` and are visible to all users as predefined collections
 

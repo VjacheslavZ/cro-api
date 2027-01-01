@@ -1,7 +1,8 @@
 /**
  * @module ExerciseSearchField
- * @description Controlled search input with a leading search icon. Uses MUI slotProps
- * @usedBy FillInBlank, Flashcards, BuildSentence, TypeTheAnswer
+ * @description Controlled search input with a leading search icon. Uses MUI slotProps.
+ * The placeholder is also the accessible name of the input.
+ * @usedBy FillInBlank, Flashcards, BuildSentence, TypeTheAnswer, TopicsTable, CollectionsTable
  */
 import { InputAdornment, TextField } from '@mui/material';
 import { Search as SearchIcon } from '@mui/icons-material';
@@ -29,6 +30,7 @@ export function ExerciseSearchField({ value, onChange, placeholder = 'Search…'
             </InputAdornment>
           ),
         },
+        htmlInput: { 'aria-label': placeholder },
       }}
     />
   );

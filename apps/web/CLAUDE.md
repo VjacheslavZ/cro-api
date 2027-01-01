@@ -15,7 +15,7 @@ For exercise type definitions, payment architecture, and domain models, see `pac
 | shadcn primitives (generated, editable source) | `src/components/ui/*` — add more with `npx shadcn@latest add <name>` from `apps/web/` |
 | `cn()` class merger | `src/lib/utils.ts` (re-exports the `cn` package) |
 | Design tokens (CSS variables + `@theme`) | `src/styles/globals.css` — imported once in `src/main.tsx` |
-| Shared building blocks | `src/components/Spinner.tsx`, `PageContainer.tsx` (`size="sm|md|lg"` = old MUI `Container` widths), `ErrorAlert.tsx`, `EmptyState.tsx` |
+| Shared building blocks | `src/components/Spinner.tsx`, `PageContainer.tsx` (`size="sm|md|lg"` = old MUI `Container` widths), `ErrorAlert.tsx`, `EmptyState.tsx`, `SortOrderGroups.tsx` (cards of a grid with a full-width divider between neighbouring groups of different `sortOrder`; put it directly inside the grid and pass items already sorted by the API) |
 | Exercise-specific blocks | `src/features/exercises/ui/`: `ExerciseCard`, `ExerciseFeedback`, `ExerciseActionButton` — use these in every exercise component instead of re-styling cards/buttons |
 | Icons | `lucide-react`; brand marks lucide lacks (Google, X, YouTube, stores) in `src/assets/icons/` |
 | Toasts | `toast()` from `sonner`; `<Toaster />` is mounted in `AppRouter` |
@@ -60,9 +60,10 @@ Historical MUI → shadcn mapping table (useful when porting admin patterns): `d
   ```
 - **Progress %** = average of the 4 per-exercise-type percents; one correct answer in practice sets that type to 100, an incorrect one changes nothing
 
-### Collections Page (`/dictionary/collections`)
+### Collections Page (`/dictionary/my-collections`)
 
-- Two sections: "Predefined Collections" (admin-created) and "My Collections" (user-created)
+- Two sections: "From Word Sets" (admin-created sets the user has added words from; hidden when there are none) and "My Collections" (user-created)
+- "From Word Sets" is divided into sort order groups with `SortOrderGroups`, built only from the sets shown there. "My Collections" has no dividers
 - Clicking a collection navigates to `/dictionary/my?collectionId=xxx` (filtered view)
 
 ### Dictionary Practice

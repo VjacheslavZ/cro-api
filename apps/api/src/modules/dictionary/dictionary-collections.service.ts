@@ -26,6 +26,15 @@ import { ImportPredefinedWordsDto } from './dto/import-predefined-words.dto';
 export class DictionaryCollectionsService {
   constructor(private prisma: PrismaService) {}
 
+  /**
+   * Lists the collections a student can use: every predefined collection in ascending sortOrder,
+   * then the student's personal collections by name. The web app groups predefined collections by
+   * neighbouring sortOrder values, so it relies on this order.
+   * @param userId - The authenticated user's ID
+   * @returns Collections with `type`, `sortOrder` and the number of the user's words in each;
+   *   predefined ones are named in the user's native language (English as a fallback) and also have
+   *   `predefinedWordCount`
+   */
   async getCollections(userId: string) {
     const [user, publicCollections, userCollections] = await Promise.all([
       this.prisma.user.findUnique({ where: { id: userId }, select: { nativeLanguage: true } }),
@@ -61,6 +70,7 @@ export class DictionaryCollectionsService {
         name: localizedName(c),
         description: c.description,
         isPublic: c.isPublic,
+        sortOrder: c.sortOrder,
         wordCount: c.words.length,
         predefinedWordCount: c._count.predefinedWords,
         type: 'predefined' as const,
@@ -70,6 +80,7 @@ export class DictionaryCollectionsService {
         name: c.personalName,
         description: c.description,
         isPublic: c.isPublic,
+        sortOrder: c.sortOrder,
         wordCount: c._count.words,
         type: 'personal' as const,
       })),

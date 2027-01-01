@@ -297,7 +297,8 @@ Each card: title + one-line description + full-width button at bottom. Cards lif
 
 **Layout**:
 - Page title + subtitle
-- Grid of topic cards (responsive: 1 column mobile, 2-3 columns desktop)
+- Grid of topic cards (responsive: 1 column mobile, 2-3 columns desktop), in ascending sort order
+- **Group divider**: a thin horizontal line across the full width of the grid between neighbouring groups of topics with different sort orders. Each group starts on a new grid row. There is no line before the first group or after the last, and none when all topics have the same sort order. The sort order number itself is never shown
 
 **Topic Card**:
 
@@ -896,11 +897,13 @@ See [Section 5 — Shared Dialogs](#5-shared-dialogs).
 **Layout**:
 - Two sections with headings
 - Collection cards in each section
-- "Create Collection" button (top right or at bottom of personal section)
+- "Create Collection" button (top right; on narrow screens it wraps below the title)
 
 #### Section 1: "From Word Sets" (read-only)
 
 Collections the user has imported words from (admin-created predefined sets). These are read-only — no edit or delete.
+
+The cards are divided into sort order groups, as on the Grammar Topics List (section 3.4): a full-width line between groups, and each group on a new grid row. Groups are built only from the sets shown here, so a sort order with no shown set adds no line. Section 2 has no dividers.
 
 ```
 ┌────────────────────────┐
@@ -963,7 +966,8 @@ Collections the user has imported words from (admin-created predefined sets). Th
 
 **Layout**:
 - Page title + subtitle (explaining what word sets are)
-- Grid of collection cards (responsive)
+- Grid of collection cards (responsive), in ascending sort order
+- The cards are divided into sort order groups, as on the Grammar Topics List (section 3.4): a full-width line between groups, each group on a new grid row, and no line when all sets have the same sort order
 
 **Collection Card**:
 

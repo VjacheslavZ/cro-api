@@ -4,6 +4,7 @@
  * Each card shows the topic's localized name, enabled exercise type chips and, when the
  * topic has items, the student's current-cycle progress across its enabled types.
  * The progress query is independent: while it loads or if it fails, cards render without it.
+ * Topics come sorted by sort order; a divider separates groups with different sort orders.
  * Navigates to TopicExercisesPage on click.
  * @usedBy AppRouter (/exercises/grammar)
  */
@@ -15,6 +16,7 @@ import { KeyboardIcon, LayersIcon, PencilLineIcon } from 'lucide-react';
 import { EmptyState } from '@/components/EmptyState';
 import { ErrorAlert } from '@/components/ErrorAlert';
 import { PageContainer } from '@/components/PageContainer';
+import { SortOrderGroups } from '@/components/SortOrderGroups';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -93,43 +95,45 @@ export function ExercisesPage() {
 
       {/* Topics grid */}
       <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 md:grid-cols-3">
-        {topics.map((topic) => {
-          const name = getLocalizedName(topic, user?.nativeLanguage ?? null);
-          const progress = progressByTopic.get(topic.id);
-          return (
-            <Link
-              key={topic.id}
-              to={`/exercises/${topic.id}`}
-              className="block h-full rounded-xl border bg-card p-6 transition-[box-shadow,border-color] outline-none hover:border-info hover:shadow-lg focus-visible:ring-3 focus-visible:ring-ring/50"
-            >
-              <h2 className="mb-4 text-lg leading-snug font-semibold text-foreground">{name}</h2>
+        <SortOrderGroups
+          items={topics}
+          renderItem={(topic) => {
+            const name = getLocalizedName(topic, user?.nativeLanguage ?? null);
+            const progress = progressByTopic.get(topic.id);
+            return (
+              <Link
+                to={`/exercises/${topic.id}`}
+                className="block h-full rounded-xl border bg-card p-6 transition-[box-shadow,border-color] outline-none hover:border-info hover:shadow-lg focus-visible:ring-3 focus-visible:ring-ring/50"
+              >
+                <h2 className="mb-4 text-lg leading-snug font-semibold text-foreground">{name}</h2>
 
-              {/* Exercise type pills */}
-              <div className="flex flex-wrap gap-1.5">
-                {topic.exerciseTypes.map((type) => (
-                  <Badge
-                    key={type}
-                    variant="outline"
-                    className="border-info-border bg-info-muted text-info-muted-foreground"
-                  >
-                    {exerciseTypeIcons[type]}
-                    {getExerciseTypeLabel(type, t)}
-                  </Badge>
-                ))}
-              </div>
+                {/* Exercise type pills */}
+                <div className="flex flex-wrap gap-1.5">
+                  {topic.exerciseTypes.map((type) => (
+                    <Badge
+                      key={type}
+                      variant="outline"
+                      className="border-info-border bg-info-muted text-info-muted-foreground"
+                    >
+                      {exerciseTypeIcons[type]}
+                      {getExerciseTypeLabel(type, t)}
+                    </Badge>
+                  ))}
+                </div>
 
-              {progress && progress.total > 0 && (
-                <CycleProgress
-                  className="mt-4"
-                  done={progress.done}
-                  total={progress.total}
-                  percent={progress.percent}
-                  label={t('exercises.cycleProgress.topicLabel', { topic: name })}
-                />
-              )}
-            </Link>
-          );
-        })}
+                {progress && progress.total > 0 && (
+                  <CycleProgress
+                    className="mt-4"
+                    done={progress.done}
+                    total={progress.total}
+                    percent={progress.percent}
+                    label={t('exercises.cycleProgress.topicLabel', { topic: name })}
+                  />
+                )}
+              </Link>
+            );
+          }}
+        />
       </div>
     </PageContainer>
   );
