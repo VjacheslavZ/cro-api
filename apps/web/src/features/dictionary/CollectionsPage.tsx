@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { PencilIcon, PlusIcon, Trash2Icon } from 'lucide-react';
 
 import { PageContainer } from '@/components/PageContainer';
+import { SortOrderGroups } from '@/components/SortOrderGroups';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 
@@ -17,9 +18,11 @@ import { CreateCollectionModal } from './CreateCollectionModal';
  * Displays two sections:
  * - "From Word Sets" — predefined (admin-created) collections the user has
  *   already added words from, shown as read-only cards linking to the filtered
- *   My Dictionary view.
+ *   My Dictionary view. A divider separates groups with different sort orders;
+ *   only the shown sets count.
  * - "My Collections" — user-created personal collections with edit / delete
- *   actions. Clicking a card navigates to /dictionary/my?collectionId=<id>.
+ *   actions, without dividers. Clicking a card navigates to
+ *   /dictionary/my?collectionId=<id>.
  *
  * Collection create / edit is handled by CreateCollectionModal.
  */
@@ -82,28 +85,31 @@ export function CollectionsPage() {
         <>
           <h2 className="mb-4 text-lg font-medium">{t('dictionary.collections.fromWordSets')}</h2>
           <div className="mb-8 grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3">
-            {addedWordSets.map((c) => (
-              <div key={c.id} className={cardClass}>
-                <button
-                  type="button"
-                  className={cardBodyClass}
-                  onClick={() => navigate(`/dictionary/my?collectionId=${c.id}`)}
-                >
-                  <div className="mb-1 flex items-center gap-2">
-                    <span className="text-lg font-medium">{c.name}</span>
-                    <Badge variant="outline" className="border-primary text-primary">
-                      {t('dictionary.collections.wordSet')}
-                    </Badge>
-                  </div>
-                  {c.description && (
-                    <p className="text-sm text-muted-foreground">{c.description}</p>
-                  )}
-                  <p className="text-xs text-muted-foreground">
-                    {t('dictionary.collections.wordCount', { count: c.wordCount })}
-                  </p>
-                </button>
-              </div>
-            ))}
+            <SortOrderGroups
+              items={addedWordSets}
+              renderItem={(c) => (
+                <div className={cardClass}>
+                  <button
+                    type="button"
+                    className={cardBodyClass}
+                    onClick={() => navigate(`/dictionary/my?collectionId=${c.id}`)}
+                  >
+                    <div className="mb-1 flex items-center gap-2">
+                      <span className="text-lg font-medium">{c.name}</span>
+                      <Badge variant="outline" className="border-primary text-primary">
+                        {t('dictionary.collections.wordSet')}
+                      </Badge>
+                    </div>
+                    {c.description && (
+                      <p className="text-sm text-muted-foreground">{c.description}</p>
+                    )}
+                    <p className="text-xs text-muted-foreground">
+                      {t('dictionary.collections.wordCount', { count: c.wordCount })}
+                    </p>
+                  </button>
+                </div>
+              )}
+            />
           </div>
         </>
       )}

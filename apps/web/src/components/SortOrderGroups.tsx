@@ -4,7 +4,7 @@
  * that have different `sortOrder` values. It renders no container: put it directly inside a grid.
  * The divider takes a whole grid row, so each group starts on a new row, and the grid gap gives the
  * space above and below it.
- * @usedBy ExercisesPage
+ * @usedBy ExercisesPage, WordSetsPage, CollectionsPage
  */
 import { Fragment, type ReactNode } from 'react';
 
