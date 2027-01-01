@@ -16,6 +16,7 @@ import {
   useFinishDictionaryPractice,
   useFinishDictionaryReview,
   useMarkWordAsLearned,
+  useRefreshStaleReviewDueCount,
   useResetSpeedQuizCycle,
   useStartSpeedQuiz,
 } from './dictionary';
@@ -221,13 +222,15 @@ describe('due count', () => {
     const shown: (number | undefined)[] = [];
     let runAction: () => Promise<unknown>;
     const view = renderHook(
-      () => {
+      ({ pathname }) => {
         const { data } = useDictionaryReviewDueCount();
+        useRefreshStaleReviewDueCount(pathname);
         runAction = useAction();
         shown.push(data);
         return data;
       },
       {
+        initialProps: { pathname: '/' },
         wrapper: ({ children }: { children: ReactNode }) => (
           <Provider store={store}>
             <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
@@ -239,6 +242,7 @@ describe('due count', () => {
       ...view,
       queryClient,
       shown,
+      goTo: (pathname: string) => view.rerender({ pathname }),
       /** Runs the action to its end; returns the error if it failed. */
       act: async () => {
         let error: unknown;
@@ -389,5 +393,72 @@ describe('due count', () => {
     });
     expect(await runAction()).toBeUndefined();
     await waitFor(() => expect(requests).toHaveLength(2));
+  });
+
+  it('stale due count: is requested once when the path changes', async () => {
+    const { result, age, goTo } = renderDueCount(STUDENT_A);
+    await waitFor(() => expect(requests).toHaveLength(1));
+    await requests[0].answer(3);
+    await waitFor(() => expect(result.current).toBe(3));
+    age(3);
+
+    goTo('/lessons');
+    await waitFor(() => expect(requests).toHaveLength(2));
+    // The refresh is still running: another page does not start a second one.
+    goTo('/settings');
+    await flush();
+    expect(requests).toHaveLength(2);
+    expect(result.current).toBe(3);
+
+    await requests[1].answer(0);
+    await waitFor(() => expect(result.current).toBe(0));
+    goTo('/');
+    await flush();
+    expect(requests).toHaveLength(2);
+  });
+
+  it('stale due count: a fresh count is not requested when the path changes', async () => {
+    const { result, age, goTo } = renderDueCount(STUDENT_A);
+    await waitFor(() => expect(requests).toHaveLength(1));
+    await requests[0].answer(3);
+    await waitFor(() => expect(result.current).toBe(3));
+
+    goTo('/lessons');
+    await flush();
+    expect(requests).toHaveLength(1);
+
+    age(3);
+    goTo('/settings');
+    await waitFor(() => expect(requests).toHaveLength(2));
+  });
+
+  it('stale due count: a failed first request is tried again on the next path change', async () => {
+    const { result, goTo } = renderDueCount(STUDENT_A);
+    await waitFor(() => expect(requests).toHaveLength(1));
+    await requests[0].fail();
+    expect(requests).toHaveLength(1);
+    expect(result.current).toBeUndefined();
+
+    goTo('/lessons');
+    await waitFor(() => expect(requests).toHaveLength(2));
+    await requests[1].answer(2);
+    await waitFor(() => expect(result.current).toBe(2));
+  });
+
+  it('stale due count: a failed refresh is tried again on the next path change', async () => {
+    const { result, goTo, act: runAction } = renderDueCount(STUDENT_A);
+    await waitFor(() => expect(requests).toHaveLength(1));
+    await requests[0].answer(3);
+    await waitFor(() => expect(result.current).toBe(3));
+    // The known count is less than 5 minutes old, but the refresh after the action fails.
+    await runAction();
+    await waitFor(() => expect(requests).toHaveLength(2));
+    await requests[1].fail();
+    expect(result.current).toBe(3);
+
+    goTo('/lessons');
+    await waitFor(() => expect(requests).toHaveLength(3));
+    await requests[2].answer(1);
+    await waitFor(() => expect(result.current).toBe(1));
   });
 });

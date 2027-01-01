@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import {
   useMutation,
   useQuery,
@@ -365,6 +366,28 @@ export function useDictionaryReviewDueCount() {
     // An idle app sends no requests, so a network reconnect must not cause one.
     refetchOnReconnect: false,
   });
+}
+
+/**
+ * Requests the due count again when the student opens another page and the known count is more
+ * than 5 minutes old or its last request failed. Needed in the header, which stays mounted when
+ * the route changes, so TanStack Query does not check the age of the count by itself.
+ * @param pathname - Path of the current page
+ */
+export function useRefreshStaleReviewDueCount(pathname: string): void {
+  const queryClient = useQueryClient();
+  useEffect(() => {
+    queryClient.refetchQueries(
+      {
+        queryKey: [REVIEW_DUE_COUNT_KEY],
+        // Leaves out guests, whose query is disabled.
+        type: 'active',
+        predicate: (query) => query.isStaleByTime(REVIEW_DUE_COUNT_STALE_TIME),
+      },
+      // Join a request that is already running, for example one started by the new page.
+      { cancelRefetch: false },
+    );
+  }, [queryClient, pathname]);
 }
 
 export function useStartDictionaryReview() {
