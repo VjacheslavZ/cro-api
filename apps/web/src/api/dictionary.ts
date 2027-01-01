@@ -1,4 +1,10 @@
-import { useMutation, useQuery, useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  useMutation,
+  useQuery,
+  useInfiniteQuery,
+  useQueryClient,
+  type QueryClient,
+} from '@tanstack/react-query';
 import {
   SPEED_QUIZ_NOT_ENOUGH_WORDS,
   type DictionaryWord,
@@ -22,6 +28,23 @@ import {
 import { useAppSelector } from '@/store';
 
 import { apiClient } from './client';
+
+/** First element of the due-count query key; the second one is the id of the student. */
+const REVIEW_DUE_COUNT_KEY = 'dictionary-review-due-count';
+const REVIEW_DUE_COUNT_STALE_TIME = 5 * 60 * 1000;
+
+/**
+ * Requests the due count again after an action that can change it. Call it in `onSuccess` of
+ * every such mutation, without waiting for it.
+ * @param queryClient - Client that holds the cached count
+ */
+function refreshReviewDueCount(queryClient: QueryClient): void {
+  const filters = { queryKey: [REVIEW_DUE_COUNT_KEY] };
+  // A first load that is still running would be joined by the refetch, and its answer, older
+  // than the action, would be kept as fresh. So drop the running request first.
+  queryClient.cancelQueries(filters);
+  queryClient.invalidateQueries(filters);
+}
 
 // --- Words ---
 
@@ -92,6 +115,7 @@ export function useMarkWordAsLearned() {
       await apiClient.patch(`/dictionary/words/${wordId}/learned`);
     },
     onSuccess: () => {
+      refreshReviewDueCount(queryClient);
       queryClient.invalidateQueries({ queryKey: ['dictionary-words'] });
     },
   });
@@ -104,6 +128,7 @@ export function useDeleteWord() {
       await apiClient.delete(`/dictionary/words/${wordId}`);
     },
     onSuccess: () => {
+      refreshReviewDueCount(queryClient);
       queryClient.invalidateQueries({ queryKey: ['dictionary-words'] });
     },
   });
@@ -308,6 +333,7 @@ export function useFinishDictionaryPractice() {
       return data;
     },
     onSuccess: () => {
+      refreshReviewDueCount(queryClient);
       queryClient.invalidateQueries({ queryKey: ['dictionary-words'] });
       queryClient.removeQueries({ queryKey: ['learn-words-preview'] });
     },
@@ -315,10 +341,6 @@ export function useFinishDictionaryPractice() {
 }
 
 // --- Revision (FSRS) ---
-
-/** First element of the due-count query key; the second one is the id of the student. */
-const REVIEW_DUE_COUNT_KEY = 'dictionary-review-due-count';
-const REVIEW_DUE_COUNT_STALE_TIME = 5 * 60 * 1000;
 
 /**
  * Number of the current student's words that are due for review now. The header marker,
@@ -369,7 +391,7 @@ export function useFinishDictionaryReview() {
       return data;
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: [REVIEW_DUE_COUNT_KEY] });
+      refreshReviewDueCount(queryClient);
       queryClient.invalidateQueries({ queryKey: ['dictionary-words'] });
     },
   });

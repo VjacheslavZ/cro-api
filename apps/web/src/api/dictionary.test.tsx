@@ -11,17 +11,23 @@ import { preferencesReducer } from '@/store/preferences.slice';
 import { apiClient } from './client';
 import {
   isNotEnoughLearnedWordsError,
+  useDeleteWord,
   useDictionaryReviewDueCount,
   useFinishDictionaryPractice,
+  useFinishDictionaryReview,
+  useMarkWordAsLearned,
   useResetSpeedQuizCycle,
   useStartSpeedQuiz,
 } from './dictionary';
 
 jest.mock('./client', () => ({
-  apiClient: { get: jest.fn(), post: jest.fn() },
+  apiClient: { get: jest.fn(), post: jest.fn(), patch: jest.fn(), delete: jest.fn() },
 }));
 
-const mockedApiClient = apiClient as unknown as Record<'get' | 'post', jest.Mock>;
+const mockedApiClient = apiClient as unknown as Record<
+  'get' | 'post' | 'patch' | 'delete',
+  jest.Mock
+>;
 
 function Wrapper({ children }: { children: ReactNode }) {
   return <QueryClientProvider client={new QueryClient()}>{children}</QueryClientProvider>;
@@ -122,6 +128,39 @@ const STUDENT_B: UserProfile = { ...STUDENT_A, id: 'student-b', email: 'b@b.com'
 
 const dueCountKey = (user: UserProfile) => ['dictionary-review-due-count', user.id];
 
+/** The student's actions that can change the due count; each hook returns a function to run it. */
+const ACTIONS: [name: string, useAction: () => () => Promise<unknown>][] = [
+  [
+    'finishing a practice session',
+    function useAction() {
+      const { mutateAsync } = useFinishDictionaryPractice();
+      return () => mutateAsync({ sessionId: 's1', answers: [], exerciseType: 'matching' });
+    },
+  ],
+  [
+    'finishing a review session',
+    function useAction() {
+      const { mutateAsync } = useFinishDictionaryReview();
+      return () => mutateAsync({ sessionId: 's1', answers: [] });
+    },
+  ],
+  [
+    'marking a word as learned',
+    function useAction() {
+      const { mutateAsync } = useMarkWordAsLearned();
+      return () => mutateAsync('w1');
+    },
+  ],
+  [
+    'deleting a word',
+    function useAction() {
+      const { mutateAsync } = useDeleteWord();
+      return () => mutateAsync('w1');
+    },
+  ],
+];
+const useFinishReview = ACTIONS[1][1];
+
 /** Lets promise callbacks and the zero-delay timers TanStack Query notifies with run. */
 async function flush() {
   await act(async () => {
@@ -159,6 +198,9 @@ describe('due count', () => {
           });
         }),
     );
+    (['post', 'patch', 'delete'] as const).forEach((method) => {
+      mockedApiClient[method].mockReset().mockResolvedValue({ data: {} });
+    });
   });
 
   afterEach(() => {
@@ -166,7 +208,10 @@ describe('due count', () => {
     onlineManager.setOnline(true);
   });
 
-  function renderDueCount(user: UserProfile | null) {
+  function renderDueCount(
+    user: UserProfile | null,
+    useAction: () => () => Promise<unknown> = useFinishReview,
+  ) {
     const store = configureStore({
       reducer: { auth: authReducer, preferences: preferencesReducer },
       preloadedState: { auth: { user, loading: false } },
@@ -174,9 +219,11 @@ describe('due count', () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     /** Every value the hook has returned, to catch a count that is shown only briefly. */
     const shown: (number | undefined)[] = [];
+    let runAction: () => Promise<unknown>;
     const view = renderHook(
       () => {
         const { data } = useDictionaryReviewDueCount();
+        runAction = useAction();
         shown.push(data);
         return data;
       },
@@ -192,6 +239,18 @@ describe('due count', () => {
       ...view,
       queryClient,
       shown,
+      /** Runs the action to its end; returns the error if it failed. */
+      act: async () => {
+        let error: unknown;
+        await act(async () => {
+          try {
+            await runAction();
+          } catch (err) {
+            error = err;
+          }
+        });
+        return error;
+      },
       signIn: (next: UserProfile) => act(() => store.dispatch(setUser(next))),
       signOut: () => act(() => store.dispatch(clearAuth())),
       /** Makes the known count of student A older than the 5 minutes it stays fresh. */
@@ -264,6 +323,71 @@ describe('due count', () => {
 
     // The same old count is requested when the student returns to the tab.
     returnToTab();
+    await waitFor(() => expect(requests).toHaveLength(2));
+  });
+
+  it.each(ACTIONS)('is requested again after %s', async (_name, useAction) => {
+    const { result, act: runAction } = renderDueCount(STUDENT_A, useAction);
+    await waitFor(() => expect(requests).toHaveLength(1));
+    await requests[0].answer(3);
+    await waitFor(() => expect(result.current).toBe(3));
+
+    await runAction();
+    await waitFor(() => expect(requests).toHaveLength(2));
+    expect(result.current).toBe(3);
+    await requests[1].answer(4);
+    await waitFor(() => expect(result.current).toBe(4));
+  });
+
+  it('an answer requested before the action does not win over the first load', async () => {
+    const { result, shown, act: runAction } = renderDueCount(STUDENT_A);
+    await waitFor(() => expect(requests).toHaveLength(1));
+
+    await runAction();
+    await waitFor(() => expect(requests).toHaveLength(2));
+    await requests[0].answer(5);
+    expect(result.current).toBeUndefined();
+
+    await requests[1].answer(0);
+    await waitFor(() => expect(result.current).toBe(0));
+    expect(shown).not.toContain(5);
+  });
+
+  it('an answer requested before the action does not win over a later refresh', async () => {
+    const { result, shown, age, act: runAction } = renderDueCount(STUDENT_A);
+    await waitFor(() => expect(requests).toHaveLength(1));
+    await requests[0].answer(3);
+    await waitFor(() => expect(result.current).toBe(3));
+    age(3);
+    returnToTab();
+    await waitFor(() => expect(requests).toHaveLength(2));
+
+    await runAction();
+    await waitFor(() => expect(requests).toHaveLength(3));
+    await requests[2].answer(0);
+    await waitFor(() => expect(result.current).toBe(0));
+    await requests[1].answer(5);
+    expect(result.current).toBe(0);
+    expect(shown).not.toContain(5);
+  });
+
+  it.each(ACTIONS)('a failed action does not request it: %s', async (_name, useAction) => {
+    const { result, act: runAction } = renderDueCount(STUDENT_A, useAction);
+    await waitFor(() => expect(requests).toHaveLength(1));
+    await requests[0].answer(3);
+    await waitFor(() => expect(result.current).toBe(3));
+
+    (['post', 'patch', 'delete'] as const).forEach((method) => {
+      mockedApiClient[method].mockRejectedValueOnce(new Error('Network Error'));
+    });
+    expect(await runAction()).toEqual(new Error('Network Error'));
+    await flush();
+    expect(requests).toHaveLength(1);
+
+    (['post', 'patch', 'delete'] as const).forEach((method) => {
+      mockedApiClient[method].mockReset().mockResolvedValue({ data: {} });
+    });
+    expect(await runAction()).toBeUndefined();
     await waitFor(() => expect(requests).toHaveLength(2));
   });
 });
