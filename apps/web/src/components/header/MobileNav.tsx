@@ -65,7 +65,7 @@ export function MobileNav({ xp, streak, hasDueWords }: MobileNavProps) {
         <MenuIcon />
         {/* Not an aria-label: it would hide the text of the marker from screen readers. */}
         <span className="sr-only">{t('header.openMenu')}</span>
-        {hasDueWords && <DueWordsMarker className="top-0.5 right-0.5" />}
+        {hasDueWords && <DueWordsMarker className="top-0 right-0" />}
       </SheetTrigger>
 
       <SheetContent side="left" className="w-72 gap-2">
