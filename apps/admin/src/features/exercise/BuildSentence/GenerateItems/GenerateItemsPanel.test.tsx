@@ -320,6 +320,7 @@ describe('GenerateItemsPanel', () => {
       await waitFor(() => expect(sentences()).toEqual(['Ti si dobar', 'Mi smo ovdje']));
       expect(checkbox(1)).toBeChecked();
       expect(checkbox(2)).toBeChecked();
+      expect(screen.getByText('Saved 1 item')).toBeInTheDocument();
     });
 
     it('keeps a preview generated while the save runs', async () => {
@@ -338,6 +339,51 @@ describe('GenerateItemsPanel', () => {
       await waitFor(() => expect(saveButton()).toBeEnabled());
       expect(sentences()).toEqual(['Mi smo ovdje']);
       expect(screen.getByText('Generated 1 of 5: 0 duplicates, 4 invalid')).toBeInTheDocument();
+      expect(screen.getByText('Saved 2 items')).toBeInTheDocument();
+    });
+
+    it('shows how many items were saved and can be dismissed', async () => {
+      const { user } = await renderAndGenerate();
+      mockedApiClient.post.mockResolvedValueOnce({ data: [] });
+
+      await user.click(saveButton());
+
+      const alert = (await screen.findByText('Saved 2 items')).closest<HTMLElement>(
+        '[role="alert"]',
+      )!;
+      expect(alert).toHaveClass('MuiAlert-colorSuccess');
+      await user.click(within(alert).getByRole('button', { name: 'Close' }));
+      expect(screen.queryByText('Saved 2 items')).not.toBeInTheDocument();
+    });
+
+    it('uses the singular for one saved item', async () => {
+      const { user } = await renderAndGenerate();
+      await user.click(checkbox(1));
+      mockedApiClient.post.mockResolvedValueOnce({ data: [] });
+
+      await user.click(saveButton());
+
+      expect(await screen.findByText('Saved 1 item')).toBeInTheDocument();
+    });
+
+    it.each([
+      ['generate', () => screen.getByRole('button', { name: 'Generate' })],
+      ['regenerate', () => screen.getByRole('button', { name: 'Regenerate' })],
+      ['save', saveButton],
+    ])('clears the saved message as soon as a new %s starts', async (_action, button) => {
+      const { user } = await renderAndGenerate();
+      await user.click(checkbox(1));
+      mockedApiClient.post.mockResolvedValueOnce({ data: [] });
+      await user.click(saveButton());
+      await screen.findByText('Saved 1 item');
+      await user.click(checkbox(1));
+      expect(screen.getByText('Saved 1 item')).toBeInTheDocument();
+      mockedApiClient.post.mockReturnValueOnce(new Promise(() => undefined));
+
+      await user.click(button());
+
+      await waitFor(() => expect(mockedApiClient.post).toHaveBeenCalledTimes(3));
+      expect(screen.queryByText(/^Saved \d+ item/)).not.toBeInTheDocument();
     });
 
     it('marks the examples a 409 names as duplicates and keeps the panel open', async () => {
@@ -354,6 +400,7 @@ describe('GenerateItemsPanel', () => {
       expect(saveButton()).toBeDisabled();
       expect(screen.getByLabelText('Prompt')).toHaveValue('Sentences with biti');
       expect(sentences()).toEqual(['Ja sam student', 'Ti si dobar']);
+      expect(screen.queryByText(/^Saved \d+ item/)).not.toBeInTheDocument();
     });
   });
 
