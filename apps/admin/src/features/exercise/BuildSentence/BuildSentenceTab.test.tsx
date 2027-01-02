@@ -87,6 +87,60 @@ describe('BuildSentenceTab', () => {
     expect(screen.getByRole('button', { name: 'Close generator' })).toBeInTheDocument();
   });
 
+  it('keeps the generator and the old rows when the refresh after a save fails', async () => {
+    localStorage.setItem('bsa_prompt_t1', 'Sentences with biti');
+    const row = {
+      id: 'i1',
+      translationRu: 'ru',
+      translationUk: 'uk',
+      translationEn: 'The old row',
+      sortOrder: 0,
+      createdAt: '2026-01-01T00:00:00.000Z',
+      words: [{ id: 'w1', wordHr: 'Stari', position: 0, distractors: [] }],
+    };
+    mockedApiClient.get.mockImplementation(async (path) => {
+      if (path !== ITEMS_PATH) return { data: [] };
+      if (itemRequests().length > 1) throw new Error('Network Error');
+      return { data: [row] };
+    });
+    mockedApiClient.post
+      .mockResolvedValueOnce({
+        data: {
+          requested: 2,
+          items: [generated('Ja sam'), generated('Ti si')],
+          shortfall: { duplicates: 0, invalid: 0 },
+        },
+      })
+      .mockResolvedValueOnce({ data: [] });
+    const user = userEvent.setup();
+    renderWithProviders(<BuildSentenceTab topicId="t1" />);
+
+    await user.click(await screen.findByRole('button', { name: 'Generate items' }));
+    const amount = screen.getByLabelText('Amount');
+    await user.clear(amount);
+    await user.type(amount, '3');
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Generate' })).toBeEnabled());
+    await user.click(screen.getByRole('button', { name: 'Generate' }));
+    await user.click(await screen.findByRole('checkbox', { name: 'Save example 2' }));
+    await user.click(screen.getByRole('button', { name: /Save selected/ }));
+
+    expect(await screen.findByText('Failed to load items')).toBeInTheDocument();
+    expect(await screen.findByText('Saved 1 item')).toBeInTheDocument();
+    expect(screen.getByLabelText('Prompt')).toHaveValue('Sentences with biti');
+    expect(screen.getByLabelText('Amount')).toHaveValue(3);
+    expect(screen.getByLabelText('Croatian sentence')).toHaveValue('Ti si');
+    expect(screen.getByText('The old row')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Close generator' })).toBeInTheDocument();
+  });
+
+  it('shows only the error when the first load fails', async () => {
+    mockedApiClient.get.mockRejectedValue(new Error('Network Error'));
+    renderWithProviders(<BuildSentenceTab topicId="t1" />);
+
+    expect(await screen.findByText('Failed to load items')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Generate items' })).not.toBeInTheDocument();
+  });
+
   it('has no single-sentence generator in the Add Item form', async () => {
     const user = userEvent.setup();
     renderWithProviders(<BuildSentenceTab topicId="t1" />);
