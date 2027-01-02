@@ -120,9 +120,7 @@ export function BuildSentenceTab({ topicId }: { topicId: string }) {
         />
       </Box>
 
-      {showGenerate && (
-        <GenerateItemsPanel topicId={topicId} onClose={() => setShowGenerate(false)} />
-      )}
+      {showGenerate && <GenerateItemsPanel topicId={topicId} />}
 
       {showForm && (
         <AddBuildSentenceItem
