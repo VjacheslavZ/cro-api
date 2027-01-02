@@ -1,0 +1,155 @@
+{
+  "version": 1,
+  "slug": "keep-generate-form-open",
+  "title": "в админ панеле после нажатия кнопки 'save selected' в режиме генерации контента пропадает форма она должна оставаться\nвсе делай на английском",
+  "branch": "factory/keep-generate-form-open",
+  "createdAt": "2027-01-02T11:56:06.269Z",
+  "updatedAt": "2027-01-02T15:11:28.762Z",
+  "stage": "ship",
+  "stages": {
+    "spec": {
+      "status": "done",
+      "attempts": 1,
+      "feedback": [],
+      "startedAt": "2027-01-02T11:57:45.391Z",
+      "completedAt": "2027-01-02T11:58:38.136Z",
+      "approvedAt": "2027-01-02T12:11:32.034Z",
+      "approvedBy": "user"
+    },
+    "plan": {
+      "status": "done",
+      "attempts": 1,
+      "feedback": [
+        {
+          "at": "2027-01-02T12:15:30.683Z",
+          "reason": "Добавить защиту: форма должна оставаться и при сбое обновления таблицы после сохранения (небольшая правка вкладки с тестом)"
+        }
+      ],
+      "startedAt": "2027-01-02T12:12:05.453Z",
+      "completedAt": "2027-01-02T12:16:35.425Z",
+      "approvedAt": "2027-01-02T13:19:18.925Z",
+      "approvedBy": "user"
+    },
+    "build": {
+      "status": "done",
+      "attempts": 1,
+      "feedback": [],
+      "startedAt": "2027-01-02T13:19:36.115Z",
+      "completedAt": "2027-01-02T13:42:53.736Z"
+    },
+    "verify": {
+      "status": "done",
+      "attempts": 1,
+      "feedback": [],
+      "startedAt": "2027-01-02T13:42:56.249Z",
+      "completedAt": "2027-01-02T13:43:26.988Z"
+    },
+    "review": {
+      "status": "done",
+      "attempts": 1,
+      "feedback": [],
+      "startedAt": "2027-01-02T13:43:34.384Z",
+      "completedAt": "2027-01-02T13:45:55.426Z"
+    },
+    "ship": {
+      "status": "in_progress",
+      "attempts": 1,
+      "feedback": [],
+      "startedAt": "2027-01-02T15:11:28.761Z"
+    }
+  },
+  "pr": null,
+  "history": [
+    {
+      "at": "2027-01-02T11:56:06.270Z",
+      "event": "created",
+      "stage": "spec",
+      "note": "в админ панеле после нажатия кнопки 'save selected' в режиме генерации контента пропадает форма она должна оставаться\nвсе делай на английском"
+    },
+    {
+      "at": "2027-01-02T11:57:45.391Z",
+      "event": "started",
+      "stage": "spec"
+    },
+    {
+      "at": "2027-01-02T11:58:38.136Z",
+      "event": "awaiting_approval",
+      "stage": "spec"
+    },
+    {
+      "at": "2027-01-02T12:11:32.035Z",
+      "event": "approved",
+      "stage": "spec",
+      "note": "user"
+    },
+    {
+      "at": "2027-01-02T12:12:05.453Z",
+      "event": "started",
+      "stage": "plan"
+    },
+    {
+      "at": "2027-01-02T12:14:17.354Z",
+      "event": "awaiting_approval",
+      "stage": "plan"
+    },
+    {
+      "at": "2027-01-02T12:15:30.684Z",
+      "event": "rejected",
+      "stage": "plan",
+      "note": "Добавить защиту: форма должна оставаться и при сбое обновления таблицы после сохранения (небольшая правка вкладки с тестом)"
+    },
+    {
+      "at": "2027-01-02T12:16:35.426Z",
+      "event": "awaiting_approval",
+      "stage": "plan"
+    },
+    {
+      "at": "2027-01-02T13:19:18.925Z",
+      "event": "approved",
+      "stage": "plan",
+      "note": "user"
+    },
+    {
+      "at": "2027-01-02T13:19:36.115Z",
+      "event": "started",
+      "stage": "build"
+    },
+    {
+      "at": "2027-01-02T13:30:02.289Z",
+      "event": "base",
+      "stage": "build",
+      "note": "origin/staging"
+    },
+    {
+      "at": "2027-01-02T13:42:53.736Z",
+      "event": "completed",
+      "stage": "build"
+    },
+    {
+      "at": "2027-01-02T13:42:56.249Z",
+      "event": "started",
+      "stage": "verify"
+    },
+    {
+      "at": "2027-01-02T13:43:26.988Z",
+      "event": "completed",
+      "stage": "verify"
+    },
+    {
+      "at": "2027-01-02T13:43:34.385Z",
+      "event": "started",
+      "stage": "review"
+    },
+    {
+      "at": "2027-01-02T13:45:55.426Z",
+      "event": "completed",
+      "stage": "review"
+    },
+    {
+      "at": "2027-01-02T15:11:28.762Z",
+      "event": "started",
+      "stage": "ship"
+    }
+  ],
+  "baseRef": "origin/staging"
+}

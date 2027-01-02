@@ -3,8 +3,10 @@
  * @description "Generate items" flow of the Build a Sentence tab. Owns the zod-validated
  * generate form (prompt remembered per topic in localStorage `bsa_prompt_<topicId>`), the
  * editable preview, per-example Regenerate (amount 1, other sentences excluded) and "Save
- * selected" (one batch request; a 409 marks the duplicate examples). Errors show in an Alert
- * and keep the form values and the preview.
+ * selected" (one batch request; a 409 marks the duplicate examples). After a save the panel
+ * stays open with its form values, only the saved examples leave the preview and a dismissible
+ * "Saved N items" message shows until the next generate, regenerate or save starts. Errors show
+ * in an Alert and keep the form values and the preview.
  * @usedBy BuildSentenceTab
  */
 import { useEffect, useMemo, useState } from 'react';
@@ -29,15 +31,13 @@ const EXCLUDE_SENTENCE_MAX_LENGTH = 300;
 
 interface Props {
   topicId: string;
-  onClose: () => void;
 }
 
 /**
  * Renders the generate form, notices and the preview for a topic.
  * @param props.topicId - The topic the items are generated for and saved to
- * @param props.onClose - Called after a successful save
  */
-export function GenerateItemsPanel({ topicId, onClose }: Props) {
+export function GenerateItemsPanel({ topicId }: Props) {
   const promptKey = `bsa_prompt_${topicId}`;
   const form = useForm<GenerateFormData>({
     resolver: zodResolver(generateFormSchema) as never,
@@ -59,6 +59,7 @@ export function GenerateItemsPanel({ topicId, onClose }: Props) {
   );
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [savedCount, setSavedCount] = useState<number | null>(null);
   const [regeneratingId, setRegeneratingId] = useState<string | null>(null);
 
   const generateMutation = useGenerateItems(topicId);
@@ -80,6 +81,7 @@ export function GenerateItemsPanel({ topicId, onClose }: Props) {
   const handleGenerate = form.handleSubmit((values) => {
     setError(null);
     setNotice(null);
+    setSavedCount(null);
     generateMutation.mutate(toRequest(values), {
       onSuccess: (data) => {
         setExamples(data.items.map(fromResponseItem));
@@ -99,6 +101,7 @@ export function GenerateItemsPanel({ topicId, onClose }: Props) {
 
     setError(null);
     setNotice(null);
+    setSavedCount(null);
     setRegeneratingId(id);
     regenerateMutation.mutate(
       { ...toRequest(parsed.data), amount: 1, excludeSentences },
@@ -122,11 +125,14 @@ export function GenerateItemsPanel({ topicId, onClose }: Props) {
     const sentIds = examples.filter((e) => e.selected).map((e) => e.id);
     setError(null);
     setNotice(null);
+    setSavedCount(null);
     saveMutation.mutate(toBatchPayload(examples), {
       onSuccess: () => {
-        setExamples(null);
-        setResult(null);
-        onClose();
+        // The preview stays editable during a save, so remove what was sent, not what is checked
+        // now, and keep the shortfall warning of a run that finished in the meantime.
+        setExamples((list) => (list ? list.filter((e) => !sentIds.includes(e.id)) : list));
+        setResult((current) => (current === result ? null : current));
+        setSavedCount(sentIds.length);
       },
       onError: (err) => {
         const indexes = duplicateIndexesOf(err);
@@ -160,6 +166,11 @@ export function GenerateItemsPanel({ topicId, onClose }: Props) {
         {notice && (
           <Alert severity="info" onClose={() => setNotice(null)}>
             {notice}
+          </Alert>
+        )}
+        {savedCount !== null && (
+          <Alert severity="success" onClose={() => setSavedCount(null)}>
+            {`Saved ${savedCount} ${savedCount === 1 ? 'item' : 'items'}`}
           </Alert>
         )}
         {result && missing > 0 && (

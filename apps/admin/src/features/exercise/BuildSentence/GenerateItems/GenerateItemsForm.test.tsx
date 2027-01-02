@@ -20,7 +20,7 @@ const COLLECTIONS = [
 ];
 
 function renderPanel() {
-  return renderWithProviders(<GenerateItemsPanel topicId="t1" onClose={jest.fn()} />);
+  return renderWithProviders(<GenerateItemsPanel topicId="t1" />);
 }
 
 const generateButton = () => screen.getByRole('button', { name: 'Generate' });

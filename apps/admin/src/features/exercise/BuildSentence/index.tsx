@@ -4,10 +4,12 @@
  * GET /admin/topics/:id/build-sentence-items. saveMutation handles add (POST) and edit (PATCH).
  * Each item stores the Croatian sentence split into words with per-word distractors.
  * "Generate items" toggles GenerateItemsPanel (LLM batch generation with preview and batch save).
+ * A failed first load replaces the tab with an error; a failed refetch keeps the tab and the
+ * loaded rows, and shows the error above the table.
  * @usedBy ExercisePage
  */
 import { useCallback, useState } from 'react';
-import { Box, Button } from '@mui/material';
+import { Alert, Box, Button } from '@mui/material';
 import { Add as AddIcon, AutoAwesome as AutoAwesomeIcon } from '@mui/icons-material';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 
@@ -23,6 +25,8 @@ import {
 } from './AddBuildSentenceItem/AddBuildSentenceItem.tsx';
 import { ContentTable } from './ContentTable.tsx';
 import { GenerateItemsPanel } from './GenerateItems/GenerateItemsPanel.tsx';
+
+const LOAD_ERROR_MESSAGE = 'Failed to load items';
 
 const getBuildSentenceSearchText = (item: BuildSentenceItemData) => [
   item.words
@@ -90,7 +94,11 @@ export function BuildSentenceTab({ topicId }: { topicId: string }) {
     },
   });
 
-  const queryState = QueryState({ isLoading, error, errorMessage: 'Failed to load items' });
+  const queryState = QueryState({
+    isLoading,
+    error: items ? null : error,
+    errorMessage: LOAD_ERROR_MESSAGE,
+  });
   if (queryState) return queryState;
 
   return (
@@ -120,9 +128,7 @@ export function BuildSentenceTab({ topicId }: { topicId: string }) {
         />
       </Box>
 
-      {showGenerate && (
-        <GenerateItemsPanel topicId={topicId} onClose={() => setShowGenerate(false)} />
-      )}
+      {showGenerate && <GenerateItemsPanel topicId={topicId} />}
 
       {showForm && (
         <AddBuildSentenceItem
@@ -131,6 +137,12 @@ export function BuildSentenceTab({ topicId }: { topicId: string }) {
           isPending={saveMutation.isPending}
           onSubmit={(d) => saveMutation.mutateAsync(d)}
         />
+      )}
+
+      {error && (
+        <Alert severity="error" sx={{ mb: 2 }}>
+          {LOAD_ERROR_MESSAGE}
+        </Alert>
       )}
 
       <ContentTable
